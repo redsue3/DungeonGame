@@ -12,7 +12,7 @@ public class PlayerCharacter : Character
     public int startHandSize;
 
     // 마법사의 마나 - 막타(카드로 적을 직접 쓰러뜨림)마다 manaPerKill씩 영구히 쌓이고(런이 끝날 때까지 유지),
-    // 마나 3마다 공격 카드 피해 +1 (ManaPerBonusDamage). 1층에서는 약하고 깊이 내려갈수록 강해지는 성장형 직업을 만든다.
+    // 마나 4마다 공격 카드 피해 +1 (ManaPerBonusDamage). 2026-11-30 3→4: 초반을 올리고 후반 성장을 줄여 다른 직업과 후반에 비슷하게 맞춤.
     public int manaPerKill;
     public int manaStack;
     public bool UsesMana => manaPerKill > 0;
@@ -126,7 +126,7 @@ public class PlayerCharacter : Character
     }
 
     // 마나는 ManaPerBonusDamage마다 공격 카드 피해 +1 (Tools/BalanceSim이 이 상수를 읽는다)
-    public const int ManaPerBonusDamage = 3;
+    public const int ManaPerBonusDamage = 4;
     public int ManaDamageBonus => manaStack / ManaPerBonusDamage;
 
     public int GetFinalAttackBonus() => attackBonus + strengthStack + ManaDamageBonus;
