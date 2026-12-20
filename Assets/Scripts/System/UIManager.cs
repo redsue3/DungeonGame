@@ -47,6 +47,9 @@ public class UIManager : MonoBehaviour
         if (panels.TryGetValue(state, out GameObject target))
             target?.SetActive(true);
 
+        // 상태에 맞는 픽셀아트 배경 영상 (StreamingAssets/Backgrounds)
+        BackgroundVideo.Show(state, target);
+
         Debug.Log($"[UIManager] 패널 전환 → {state}");
     }
 
