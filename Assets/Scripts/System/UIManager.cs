@@ -43,6 +43,7 @@ public class UIManager : MonoBehaviour
         {
             RoomUI roomUI = RoomUI.Create(dungeonMapPanel.transform.parent);
             roomUI.transform.SetSiblingIndex(dungeonMapPanel.transform.GetSiblingIndex());
+            roomUI.AdoptOverlays(dungeonMapPanel);   // 가방·도감 창을 방 화면으로 옮김
             dungeonMapPanel.SetActive(false);
             panels[GameState.DungeonMap] = roomUI.gameObject;
         }

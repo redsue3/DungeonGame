@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -80,7 +81,9 @@ public class RoomPlaytestDriver : MonoBehaviour
         yield return Shot("2-walk");
 
         // 적이 있는 일반 방으로 바로 옮긴다 (문 안쪽 칸에 서서 전투 시작)
-        RoomNode fight = dm.Rooms.rooms.FirstOrDefault(r => r.kind == RoomKind.Normal && r.HasLivingEnemies && r.enemies.Count >= 2)
+        // 구덩이 그림도 보이게 구덩이가 있는 전투 방을 먼저 고른다
+        RoomNode fight = dm.Rooms.rooms.FirstOrDefault(r => r.kind == RoomKind.Normal && r.HasLivingEnemies && HasPit(r))
+                      ?? dm.Rooms.rooms.FirstOrDefault(r => r.kind == RoomKind.Normal && r.HasLivingEnemies && r.enemies.Count >= 2)
                       ?? dm.Rooms.rooms.FirstOrDefault(r => r.kind == RoomKind.Normal && r.HasLivingEnemies);
         if (fight == null) { Finish("전투 방 없음"); yield break; }
         Dir door = RoomRules.AllDirs.First(d => fight.doors[(int)d]);
@@ -113,6 +116,40 @@ public class RoomPlaytestDriver : MonoBehaviour
         ui?.Refresh();
         yield return new WaitForSeconds(0.5f);
         yield return Shot("5-card");
+
+        // 공격 카드를 고른 상태 (사거리 표시 + 손패가 앞으로) 와 덱 보기 창 - 비공개 멤버라 리플렉션으로
+        var bf = BindingFlags.NonPublic | BindingFlags.Instance;
+        int atk = dm.Player.deck.GetHand().FindIndex(c => c.damage > 0 && !c.isAoe);
+        if (ui != null && atk >= 0)
+        {
+            typeof(RoomUI).GetField("armedCardIndex", bf).SetValue(ui, atk);
+            ui.Refresh();
+            yield return new WaitForSeconds(0.3f);
+            yield return Shot("6-armed");
+            typeof(RoomUI).GetField("armedCardIndex", bf).SetValue(ui, -1);
+        }
+        if (ui != null)
+        {
+            typeof(RoomUI).GetMethod("OpenDeck", bf).Invoke(ui, null);
+            yield return new WaitForSeconds(0.3f);
+            yield return Shot("7-deck");
+            typeof(RoomUI).GetMethod("CloseOverlays", bf).Invoke(ui, null);
+        }
+
+        // 휴식 방 (바위 + 가운데 휴식 표시)
+        RoomNode rest = dm.Rooms.rooms.FirstOrDefault(r => r.kind == RoomKind.Rest);
+        if (rest != null)
+        {
+            Dir rd = RoomRules.AllDirs.First(d => rest.doors[(int)d]);
+            Vector2Int rp = RoomRules.InwardCell(rd);
+            dm.Rooms.current = rest;
+            dm.Rooms.playerX = rp.x;
+            dm.Rooms.playerY = rp.y;
+            dm.Turns.Begin();
+            ui?.Refresh();
+            yield return new WaitForSeconds(0.4f);
+            yield return Shot("8-rest-rocks");
+        }
 
         Finish(null);
     }
@@ -153,6 +190,13 @@ public class RoomPlaytestDriver : MonoBehaviour
         Destroy(rt);
         Destroy(tex);
         Destroy(cam.gameObject);
+    }
+
+    private static bool HasPit(RoomNode r)
+    {
+        if (r.template == null) return false;
+        foreach (RoomCell c in r.template.cells) if (c == RoomCell.Pit) return true;
+        return false;
     }
 
     private void Log(string s) => Debug.Log("[RoomPlaytest] " + s);

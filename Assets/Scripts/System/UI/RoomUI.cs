@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-public class RoomUI : MonoBehaviour
+public partial class RoomUI : MonoBehaviour
 {
     private static readonly Color ColorFloor = new Color(0.2f, 0.18f, 0.23f, 0f);   // 바닥은 배경 그림이 보이게 투명 (클릭만 받는다)
     private static readonly Color ColorRockIn = new Color(0.29f, 0.27f, 0.33f);
@@ -651,6 +651,7 @@ public class RoomUI : MonoBehaviour
         }
 
         // Input processing if tweening is past 70% (assume default 0.12s tween -> practically done every frame)
+        if (HandleOverlayInput()) return;   // 가방·덱·도감 창이 열려 있으면 이동·카드 입력 없음
         ProcessInput(dm);
     }
 
@@ -957,22 +958,10 @@ public class RoomUI : MonoBehaviour
             for (int y = 0; y < RoomRules.Height; y++)
             {
                 RoomCell cellType = room.template != null ? room.template.cells[x, y] : RoomCell.Rock;
-                if (cellType != lastCellTypes[x, y])
+                if (roomChanged || cellType != lastCellTypes[x, y])
                 {
                     lastCellTypes[x, y] = cellType;
-                    if (cellType == RoomCell.Floor)
-                    {
-                        cellImages[x, y].color = ColorFloor;
-                    }
-                    else if (cellType == RoomCell.Rock)
-                    {
-                        cellImages[x, y].color = ColorRockOut;
-                        // For pixel look inset, standard image is fine
-                    }
-                    else if (cellType == RoomCell.Pit)
-                    {
-                        cellImages[x, y].color = ColorPit;
-                    }
+                    ApplyCellArt(cellImages[x, y], room, x, y, cellType, dm.Rooms.Layer);
                 }
 
                 // Hover / Range highlight
@@ -1381,12 +1370,17 @@ public class RoomUI : MonoBehaviour
         }
     }
 
-    // 카드 높이: 평소엔 윗부분 130px만 보이고, 마우스가 그 카드 줄(아래 250px) 안이면 다 보이고, 고른 카드는 더 높이.
+    // 카드 높이: 평소엔 윗부분 80px(비용·이름)만 보이고, 마우스가 그 카드 자리(아래 250px) 안이면 다 보이고, 고른 카드는 더 높이.
     // 올라간 카드 밖으로 마우스가 빠져 깜빡이지 않게, 판정은 카드 자리(가로 170px × 아래 250px)로 한다.
+    // 쉬는 손패는 방의 영웅·적보다 뒤에 둬서 맨 아랫줄을 가리지 않고, 카드를 보거나 고를 때만 맨 앞으로 낸다.
+    private const float CardRestY = -160f, CardHoverY = 10f, CardArmedY = 30f;
+    private bool handInFront = true;
+
     private void UpdateCardLift()
     {
         if (handContainer == null) return;
         bool inside = RectTransformUtility.ScreenPointToLocalPointInRectangle(handContainer, Input.mousePosition, null, out Vector2 local);
+        bool anyRaised = false;
         for (int i = 0; i < handCardViews.Count; i++)
         {
             var hcv = handCardViews[i];
@@ -1394,11 +1388,38 @@ public class RoomUI : MonoBehaviour
             float x = hcv.rect.anchoredPosition.x;
             bool isArmed = armedCardIndex == i;
             bool isHovered = inside && Mathf.Abs(local.x - x) <= 85f && local.y >= 0f && local.y <= 250f;
-            float y = isArmed ? 30f : isHovered ? 10f : -110f;
+            float y = isArmed ? CardArmedY : isHovered ? CardHoverY : CardRestY;
             hcv.rect.anchoredPosition = new Vector2(x, y);
             if (hcv.outline != null) hcv.outline.enabled = isArmed;
-            if (isHovered || isArmed) hcv.rect.SetAsLastSibling();
+            if (isHovered || isArmed) { hcv.rect.SetAsLastSibling(); anyRaised = true; }
         }
+
+        if (anyRaised != handInFront && entitiesContainer != null && fadeOverlay != null)
+        {
+            handInFront = anyRaised;
+            if (anyRaised) handContainer.SetSiblingIndex(fadeOverlay.GetSiblingIndex() - 1);      // 뒤에서 앞으로: 빠진 자리만큼 -1 → 페이드 바로 아래
+            else           handContainer.SetSiblingIndex(entitiesContainer.GetSiblingIndex());    // 영웅·적 바로 뒤
+        }
+    }
+
+    // 칸 그림: 바닥은 투명(배경 그림이 보임), 바위·구덩이는 RoomTileArt의 픽셀 그림
+    private static void ApplyCellArt(Image img, RoomNode room, int x, int y, RoomCell cell, int layer)
+    {
+        if (cell == RoomCell.Floor)
+        {
+            img.sprite = null;
+            img.color = ColorFloor;
+            return;
+        }
+        img.color = Color.white;
+        if (cell == RoomCell.Rock)
+        {
+            img.sprite = RoomTileArt.Rock(layer, x * 7 + y * 13 + room.gx * 3 + room.gy * 5);
+            return;
+        }
+        bool Pit(int px, int py) => room.InBounds(px, py) && room.template != null && room.template.cells[px, py] == RoomCell.Pit;
+        int mask = (Pit(x, y - 1) ? 1 : 0) | (Pit(x, y + 1) ? 2 : 0) | (Pit(x - 1, y) ? 4 : 0) | (Pit(x + 1, y) ? 8 : 0);   // y = 0 이 위
+        img.sprite = RoomTileArt.Pit(layer, mask);
     }
 
     private EntityView CreateEntityView()
