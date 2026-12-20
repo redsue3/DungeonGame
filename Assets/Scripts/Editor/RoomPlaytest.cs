@@ -136,10 +136,11 @@ public class RoomPlaytestDriver : MonoBehaviour
             typeof(RoomUI).GetMethod("CloseOverlays", bf).Invoke(ui, null);
         }
 
-        // 휴식 방 (바위 + 가운데 휴식 표시)
-        RoomNode rest = dm.Rooms.rooms.FirstOrDefault(r => r.kind == RoomKind.Rest);
-        if (rest != null)
+        // 휴식·상점·성소 방 (가운데 표시 그림, 바위, 영웅 HP 막대)
+        foreach (RoomKind kind in new[] { RoomKind.Rest, RoomKind.Shop, RoomKind.Shrine })
         {
+            RoomNode rest = dm.Rooms.rooms.FirstOrDefault(r => r.kind == kind);
+            if (rest == null) continue;
             Dir rd = RoomRules.AllDirs.First(d => rest.doors[(int)d]);
             Vector2Int rp = RoomRules.InwardCell(rd);
             dm.Rooms.current = rest;
@@ -148,7 +149,7 @@ public class RoomPlaytestDriver : MonoBehaviour
             dm.Turns.Begin();
             ui?.Refresh();
             yield return new WaitForSeconds(0.4f);
-            yield return Shot("8-rest-rocks");
+            yield return Shot("8-" + kind.ToString().ToLowerInvariant());
         }
 
         Finish(null);

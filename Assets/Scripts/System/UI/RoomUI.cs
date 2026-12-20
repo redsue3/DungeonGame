@@ -237,6 +237,7 @@ public partial class RoomUI : MonoBehaviour
         heroImage.preserveAspect = true;
         heroTransform.pivot = new Vector2(0.5f, 0f);
         heroTransform.sizeDelta = new Vector2(100, 110);
+        BuildHeroHpBar();
 
         // 6. HUD
         GameObject hudBg = new GameObject("HudBg", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
@@ -509,6 +510,7 @@ public partial class RoomUI : MonoBehaviour
         if (dm == null || dm.CurrentState != GameState.DungeonMap || dm.Rooms == null || dm.Turns == null) return;
 
         UpdateCardLift();
+        AnimateMarkers(dm);
 
         // Log timer fade
         for (int i = 0; i < logLines.Count; i++)
@@ -1026,7 +1028,7 @@ public partial class RoomUI : MonoBehaviour
             imRt.sizeDelta = new Vector2(36, 36);
             imRt.anchoredPosition = new Vector2(180 + ip.x * 120 + 60, -(216 + ip.y * 120 + 60));
             Image imImg = im.GetComponent<Image>();
-            imImg.color = new Color(0.91f, 0.76f, 0.35f);
+            ApplyLootMarker(imImg);
             imImg.raycastTarget = false;
             activeItemMarkers.Add(im);
         }
@@ -1034,22 +1036,7 @@ public partial class RoomUI : MonoBehaviour
         if (!room.cleared && (room.kind == RoomKind.Rest || room.kind == RoomKind.Shop || room.kind == RoomKind.Shrine))
         {
             roomEventMarker.SetActive(true);
-            Image evImg = roomEventMarker.GetComponent<Image>();
-            if (room.kind == RoomKind.Rest)
-            {
-                evImg.color = ColorRest;
-                roomEventText.text = "휴식";
-            }
-            else if (room.kind == RoomKind.Shop)
-            {
-                evImg.color = ColorShop;
-                roomEventText.text = "상점";
-            }
-            else if (room.kind == RoomKind.Shrine)
-            {
-                evImg.color = ColorShrine;
-                roomEventText.text = "성소";
-            }
+            ApplyEventMarker(room.kind);
         }
         else
         {
@@ -1066,6 +1053,7 @@ public partial class RoomUI : MonoBehaviour
         heroTargetPos = targetHeroPos;
         lastHeroHp = dm.Player.currentHp;
         lastPlayerBlock = dm.Player.block;
+        UpdateHeroHpBar(dm);
 
         // Entities: Enemies
         var activeEnemies = room.enemies.Where(e => e.IsAlive).ToList();
