@@ -12,8 +12,9 @@ using UnityEngine;
 //   3. PR3: 계층별 바닥색이 서로 다른가
 //   4. 도감: bestiary.md 22종이 EnemyDatabase 키와 정확히 일치하는가
 //   5. 전투 그리드: 대각선으로 떨어진 적이 한 턴에 대각선으로 붙는가 (8방향 추적), 코너컷은 안 하는가
+//   6~8. 방 격자·턴 흐름: LogicVerify.Rooms.cs
 // 화면에서 손으로 봐야 하는 것(UI 배치, 손맛)은 여기서 못 본다 - devlog의 수동 체크리스트로.
-public static class LogicVerify
+public static partial class LogicVerify
 {
     private static int pass, fail;
 
@@ -26,6 +27,7 @@ public static class LogicVerify
         CheckBossPhases();
         CheckFloorPalette();
         CheckDiagonalChase();
+        CheckRooms();
         Debug.Log($"[LogicVerify] 결과: 통과 {pass} · 실패 {fail}");
     }
 

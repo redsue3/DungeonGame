@@ -4,7 +4,7 @@ using UnityEngine;
 
 public enum GameState { CharacterSelect, DungeonMap, Battle, Reward, Rest, Shop, Shrine, GameOver, Victory }
 
-public class DungeonManager : MonoBehaviour
+public partial class DungeonManager : MonoBehaviour
 {
     public static DungeonManager Instance;
 
@@ -29,7 +29,8 @@ public class DungeonManager : MonoBehaviour
     {
         Player       = PlayerFactory.Create(cls);
         currentLayer = 1;
-        CurrentFloor = FloorGenerator.Generate(currentLayer);
+        CurrentFloor = null;   // 옛 큰 맵은 쓰지 않는다 (방 격자 모드)
+        BuildLayer();
         Debug.Log($"[DungeonManager] 런 시작: {Player.characterName}  계층:{currentLayer}");
         TransitionTo(GameState.DungeonMap);
     }
@@ -43,7 +44,8 @@ public class DungeonManager : MonoBehaviour
 
         Player       = SaveSystem.RestorePlayer(data);
         currentLayer = data.currentLayer;
-        CurrentFloor = FloorGenerator.Generate(currentLayer);
+        CurrentFloor = null;
+        BuildLayer();
         Debug.Log($"[DungeonManager] 이어하기: {Player.characterName}  계층:{currentLayer}");
         TransitionTo(GameState.DungeonMap);
         return true;
@@ -242,6 +244,12 @@ public class DungeonManager : MonoBehaviour
             foreach (EnemySpawn s in CurrentFloor.AliveEnemiesInRoom(currentRoom.id).ToList())
                 s.isDead = true;
         }
+        GrantVictory(defeatedEnemies, currentRoom?.roomType == TileType.Boss, currentRoom?.roomType == TileType.EliteEnemy);
+    }
+
+    // 전투 승리 보상 (옛 전투·방 격자 공용): 골드·음식·유물을 주고 카드 보상 화면으로
+    private void GrantVictory(List<Enemy> defeatedEnemies, bool isBoss, bool isElite)
+    {
 
         // 골드는 처치한 적별 보상(EnemyData의 rewardGold 범위) 합산 - 조우 난이도에 자연히 비례한다
         int gold = RelicDatabase.ApplyGoldBonus(defeatedEnemies.Sum(e => e.RollGoldReward()), Player);
@@ -254,9 +262,6 @@ public class DungeonManager : MonoBehaviour
             Player.inventory.AddFood(foodId);
             Debug.Log($"[DungeonManager] 식료품 획득: {FoodDatabase.Get(foodId)?.displayName}");
         }
-
-        bool isBoss  = currentRoom?.roomType == TileType.Boss;
-        bool isElite = currentRoom?.roomType == TileType.EliteEnemy;
 
         string relicId = null;
         if (isBoss || isElite)
@@ -288,7 +293,7 @@ public class DungeonManager : MonoBehaviour
         if (isBoss)
         {
             currentLayer++;
-            CurrentFloor = FloorGenerator.Generate(currentLayer);
+            BuildLayer();   // 다음 계층의 방 격자 (보상 화면을 닫으면 그 시작 방에 서 있다)
         }
 
         TransitionTo(GameState.Reward);
@@ -339,7 +344,7 @@ public class DungeonManager : MonoBehaviour
     {
         int heal = Mathf.RoundToInt(Player.maxHp * 0.3f);
         Player.Heal(heal);
-        if (currentRoom != null) currentRoom.isCleared = true;
+        MarkRoomDone();
         SaveSystem.Save(Player, currentLayer);
         TransitionTo(GameState.DungeonMap);
     }
@@ -409,7 +414,7 @@ public class DungeonManager : MonoBehaviour
         Player.deck.AddCard(card);
         Debug.Log($"[DungeonManager] 성소에서 카드 제작: {card.cardName}");
 
-        if (currentRoom != null) currentRoom.isCleared = true;
+        MarkRoomDone();
         pendingShrineOptions = null;
         SaveSystem.Save(Player, currentLayer);
         TransitionTo(GameState.DungeonMap);
@@ -419,7 +424,7 @@ public class DungeonManager : MonoBehaviour
     // 아무것도 안 사고 나가면 상점을 소모하지 않는다 (나중에 다시 들러서 살 수 있음)
     public void LeaveShop()
     {
-        if (currentRoom != null && shopPurchasedThisVisit) currentRoom.isCleared = true;
+        if (shopPurchasedThisVisit) MarkRoomDone();
         SaveSystem.Save(Player, currentLayer);
         TransitionTo(GameState.DungeonMap);
     }
