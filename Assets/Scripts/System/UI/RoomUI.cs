@@ -508,6 +508,7 @@ public partial class RoomUI : MonoBehaviour
         if (!panelObject.activeInHierarchy) return;
         var dm = DungeonManager.Instance;
         if (dm == null || dm.CurrentState != GameState.DungeonMap || dm.Rooms == null || dm.Turns == null) return;
+        if (PauseMenu.IsOpen) return;   // Esc 메뉴가 열려 있으면 키 입력은 메뉴 몫
 
         UpdateCardLift();
         AnimateMarkers(dm);
@@ -703,6 +704,7 @@ public partial class RoomUI : MonoBehaviour
         {
             if (armedCardIndex != -1)
             {
+                if (Input.GetKeyDown(KeyCode.Escape)) PauseMenu.ConsumeEscape();   // 선택 취소에 쓴 Esc로 메뉴가 열리지 않게
                 armedCardIndex = -1;
                 Refresh();
             }

@@ -16,7 +16,12 @@ public class VictoryUI : MonoBehaviour
 
         var p = DungeonManager.Instance?.Player;
         if (p != null)
-            summaryText.text = $"마왕 격파!\n{p.characterName}  |  골드 {p.gold}  |  HP {p.currentHp}/{p.maxHp}";
+        {
+            string headline = GameVersion.IsEarlyAccess
+                ? "거대 슬라임 격파!\n얼리엑세스 체험은 여기까지입니다. 플레이해 주셔서 고맙습니다"
+                : "마왕 격파!";
+            summaryText.text = $"{headline}\n{p.characterName}  |  골드 {p.gold}  |  HP {p.currentHp}/{p.maxHp}";
+        }
     }
 
     void OnDisable()

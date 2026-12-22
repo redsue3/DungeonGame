@@ -1012,3 +1012,20 @@ bestiary.md id 중복 시 경고 후 처음 것만, `LogicVerify` 대각선 검�
 - 배경 그림의 옆문이 격자보다 한 칸 바깥에 있음.
 - 옛 코드(`BattleManager`, `BattleUI`, `DungeonMapUI`, `FloorGenerator`, `EnemyAiSystem`, `BattleGridSystem`, `MapCardSystem`, `PlaytestRunner`)는 아직 남김 — 직접 플레이해 본 뒤 지움.
 - master에는 PR #5로 합칠 예정.
+
+---
+
+## 얼리엑세스 0.1 준비: 1층 체험판 + 출시 기본 장치 (2026-12-22, 브랜치 `claude/project-thread-3ygb0w`, ⚠️ Play 모드 미검증)
+
+**요청**: 12/21 올라간 방 격자 턴제 버전을 바탕으로 출시할 만한 미리해보기를 만들어 얼리엑세스 0.1로 내기. 출시 경로는 스토브 자체 심의 → 그 등급으로 스팀.
+
+**변경**
+- `GameVersion`(새 파일): `IsEarlyAccess = true`면 1층 보스가 마지막(`FinalLayer`), false면 3층까지. 버전 표시는 `Application.version`.
+- Player Settings Version 1.0 → 0.1.0. 타이틀(캐릭터 선택) 오른쪽 아래와 Esc 메뉴에 "얼리엑세스 v0.1.0" 표시.
+- 승리 화면: 얼리엑세스면 "거대 슬라임 격파! 얼리엑세스 체험은 여기까지입니다" 문구.
+- 게임오버·승리로 바뀌는 순간 세이브 삭제(창을 그냥 닫아도 끝난 판이 이어하기로 살아나지 않게).
+- 12/02 출시 준비 작업에서 옮김: 빌드 씬 목록에 GameScene, `BuildScript`(메뉴 DungeonGame > Windows 빌드 / 배치모드 `BuildScript.BuildWindowsBatch`), Esc 일시정지 메뉴(`PauseMenu`).
+- Esc 겹침 처리: 방 화면이 Esc를 창 닫기·카드 선택 취소에 쓴 프레임에는 `PauseMenu.ConsumeEscape()`로 메뉴가 안 열림(메뉴는 LateUpdate에서 확인). 메뉴가 열려 있으면 방 화면 입력 무시.
+- 12/02의 층 저장(FloorSnapshot)은 옛 큰 맵용이라 옮기지 않음 → 이어하기 하면 영웅 상태는 그대로, 층은 새로 만들어짐.
+
+**검증**: 런타임 스크립트 dotnet 컴파일(UnityEngine 참조 DLL + TMP 스텁) 에러 0. 에디터 스크립트·Play 모드는 PC에서 확인 필요.
