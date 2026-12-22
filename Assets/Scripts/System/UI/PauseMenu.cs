@@ -64,7 +64,10 @@ public class PauseMenu : MonoBehaviour
         // 캐릭터 선택 화면(=타이틀)에서는 타이틀로 버튼이 필요 없다
         bool inRun = DungeonManager.Instance != null && DungeonManager.Instance.CurrentState != GameState.CharacterSelect;
         titleBtn.gameObject.SetActive(inRun);
-        noteText.text = inRun && SaveSystem.HasSave()
+        bool inCombat = inRun && DungeonManager.Instance.Turns != null && DungeonManager.Instance.Turns.InCombat;
+        titleBtn.interactable = !inCombat;   // 전투 중 타이틀 → 이어하기로 지는 전투를 빠져나가지 못하게
+        noteText.text = inCombat ? "전투 중에는 타이틀로 갈 수 없습니다 (게임 종료는 됩니다)"
+            : inRun && SaveSystem.HasSave()
             ? "타이틀로 가도 마지막 저장(보상·휴식·상점·성소·음식) 때의 영웅으로 이어하기 할 수 있습니다\n(층은 새로 만들어집니다)"
             : inRun ? "아직 저장된 진행이 없어 타이틀로 가면 이번 판은 사라집니다" : "";
         RefreshFullscreenLabel();

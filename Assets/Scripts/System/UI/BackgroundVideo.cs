@@ -29,7 +29,17 @@ public class BackgroundVideo : MonoBehaviour
     private readonly HashSet<string> missingWarnedKeys = new HashSet<string>();
     private readonly Dictionary<Image, float> originalAlphas = new Dictionary<Image, float>();
 
+    // 씬을 다시 불러오면(타이틀로) 이 오브젝트도 같이 사라지므로 씬이 열릴 때마다 새로 만든다
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void HookSceneLoaded()
+    {
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+        AutoCreate();
+    }
+
+    private static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode) => AutoCreate();
+
     private static void AutoCreate()
     {
         if (FindAnyObjectByType<BackgroundVideo>() == null)

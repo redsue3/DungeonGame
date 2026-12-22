@@ -658,6 +658,15 @@ public partial class RoomUI : MonoBehaviour
         ProcessInput(dm);
     }
 
+    // 마우스로 누른 버튼이 선택된 채 남으면 Space(Submit)·방향키(내비게이션)가 그 버튼에도 들어가서
+    // 한 번 누른 키가 두 번 행동한다. 방 화면에서는 선택을 매 프레임 비운다.
+    private void LateUpdate()
+    {
+        if (!panelObject.activeInHierarchy) return;
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        if (es != null && es.currentSelectedGameObject != null) es.SetSelectedGameObject(null);
+    }
+
     private void ProcessInput(DungeonManager dm)
     {
         // Move repeat timer
@@ -1053,7 +1062,7 @@ public partial class RoomUI : MonoBehaviour
             heroTransform.anchoredPosition = heroWorldPos;
         }
         heroTargetPos = targetHeroPos;
-        lastHeroHp = dm.Player.currentHp;
+        if (roomChanged) lastHeroHp = dm.Player.currentHp;   // 그 밖에는 Update가 차이를 보고 -N/+N을 띄운 뒤 맞춘다
         lastPlayerBlock = dm.Player.block;
         UpdateHeroHpBar(dm);
 
@@ -1069,7 +1078,10 @@ public partial class RoomUI : MonoBehaviour
         }
         foreach (var rem in toRemove)
         {
-            Destroy(enemyViews[rem].root);
+            EntityView dead = enemyViews[rem];
+            if (!roomChanged && dead.lastHp > 0)   // 마지막 일격의 피해 숫자는 그림을 지우기 전에 띄운다
+                SpawnFloatingNumber(dead.worldPos + new Vector2(0, 50), $"-{dead.lastHp}", new Color(0.9f, 0.2f, 0.2f));
+            Destroy(dead.root);
             enemyViews.Remove(rem);
         }
 

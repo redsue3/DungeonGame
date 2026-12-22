@@ -387,7 +387,7 @@ public partial class DungeonManager : MonoBehaviour
 
         Player.ChangeHunger(food.hungerRestore);
         Debug.Log($"[DungeonManager] {food.displayName} 섭취 → 배고픔 +{food.hungerRestore} (현재 {Player.hunger}/{Player.maxHunger})");
-        SaveSystem.Save(Player, currentLayer);
+        if (Turns == null || !Turns.InCombat) SaveSystem.Save(Player, currentLayer);   // 전투 중 저장 → 이어하기로 전투를 빠져나가는 것 막기
         return true;
     }
 
