@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-public enum RoomKind { Start, Normal, Elite, Boss, Shop, Rest, Shrine }
+public enum RoomKind { Start, Normal, Elite, Boss, Shop, Rest, Shrine, Secret }   // Secret: 지도에 안 나오는 숨은 방 (층 이동 제단)
 public enum RoomCell { Floor, Rock, Pit }
 public enum Dir { Up, Down, Left, Right }
 

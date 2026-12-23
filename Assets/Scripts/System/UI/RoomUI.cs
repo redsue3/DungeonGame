@@ -654,6 +654,7 @@ public partial class RoomUI : MonoBehaviour
         }
 
         // Input processing if tweening is past 70% (assume default 0.12s tween -> practically done every frame)
+        if (HandleExploreInput(dm)) return;   // 지도(M)·제단 창, F 상호작용 (RoomUI.Explore.cs)
         if (HandleOverlayInput()) return;   // 가방·덱·도감 창이 열려 있으면 이동·카드 입력 없음
         ProcessInput(dm);
     }
@@ -1370,6 +1371,8 @@ public partial class RoomUI : MonoBehaviour
                 foodButtonRoots[i].gameObject.SetActive(false);
             }
         }
+
+        RefreshExplore(dm);   // 현재 위치 점·F 안내·비밀방 (RoomUI.Explore.cs)
     }
 
     // 카드 높이: 평소엔 윗부분 80px(비용·이름)만 보이고, 마우스가 그 카드 자리(아래 250px) 안이면 다 보이고, 고른 카드는 더 높이.

@@ -55,6 +55,18 @@ public class TurnSystem {
             if (floor.playerX == doorCell.x && floor.playerY == doorCell.y) {
                 Vector2Int offset = RoomRules.Offset(dir);
                 if (dx == offset.x && dy == offset.y) {
+                    if (!room.doors[(int)dir] && room == floor.secretHost && dir == floor.secretDir && floor.secret != null && !InCombat) {
+                        // 문이 없어 보이는 벽으로 걸어 들어가면 숨은 통로가 열린다
+                        if (!floor.secretFound) Log?.Invoke("벽 너머로 숨겨진 통로를 찾았다!");
+                        floor.secretFound = true;
+                        Vector2Int inwardS = RoomRules.InwardCell(RoomRules.Opposite(dir));
+                        floor.current = floor.secret;
+                        floor.playerX = inwardS.x;
+                        floor.playerY = inwardS.y;
+                        EnterRoom(floor.secret);
+                        EndAction();
+                        return TurnResult.ChangedRoom;
+                    }
                     if (room.doors[(int)dir]) {
                         if (TurnRules.LockDoorsWhileEnemies && InCombat) {
                             Log?.Invoke("적이 있어 문을 통과할 수 없습니다.");
@@ -159,6 +171,59 @@ public class TurnSystem {
         CheckRoomClear(had);
         EndAction();
         return TurnResult.PlayedCard;
+    }
+
+    // 지도에서 고른, 전에 가 본 방으로 바로 간다. 적이 남은 방은 지나가지 못하고, 지나간 방 수만큼 턴(배고픔)이 흐른다.
+    public TurnResult TravelTo(RoomNode target) {
+        if (!player.IsAlive) return TurnResult.PlayerDead;
+        var from = floor.current;
+        if (from == null || target == null || target == from || !target.visited || InCombat) return TurnResult.Blocked;
+
+        var path = RoomPath(from, target);
+        if (path == null) return TurnResult.Blocked;
+
+        for (int i = 1; i < path.Count; i++) {
+            EndAction();
+            if (!player.IsAlive) return TurnResult.PlayerDead;
+        }
+
+        // 마지막 방에 들어온 방향의 문 안쪽 칸에 선다
+        RoomNode prev = path[path.Count - 2];
+        Dir enteredFrom = Dir.Up;
+        foreach (var d in RoomRules.AllDirs)
+            if (floor.Neighbor(target, d) == prev) enteredFrom = d;
+        if (prev == floor.secret) enteredFrom = floor.secretDir;   // 비밀방은 격자에 없어서 Neighbor로 안 찾아진다
+        Vector2Int inward = RoomRules.InwardCell(enteredFrom);
+        floor.current = target;
+        floor.playerX = inward.x;
+        floor.playerY = inward.y;
+        EnterRoom(target);
+        return TurnResult.ChangedRoom;
+    }
+
+    // 방 사이 최단 경로 (문으로 이어진 방, 가 본 방만, 목적지 말고는 적이 남은 방을 지나지 않는다)
+    public List<RoomNode> RoomPath(RoomNode from, RoomNode target) {
+        var parent = new Dictionary<RoomNode, RoomNode> { [from] = from };
+        var q = new Queue<RoomNode>();
+        q.Enqueue(from);
+        while (q.Count > 0) {
+            var cur = q.Dequeue();
+            if (cur == target) break;
+            foreach (var d in RoomRules.AllDirs) {
+                if (!cur.doors[(int)d]) continue;
+                var nb = floor.Neighbor(cur, d);
+                if (nb == null || parent.ContainsKey(nb) || !nb.visited) continue;
+                if (nb != target && nb.HasLivingEnemies) continue;
+                parent[nb] = cur;
+                q.Enqueue(nb);
+            }
+        }
+        if (!parent.ContainsKey(target)) return null;
+        var path = new List<RoomNode>();
+        for (var n = target; n != from; n = parent[n]) path.Add(n);
+        path.Add(from);
+        path.Reverse();
+        return path;
     }
 
     public TurnResult Wait() {

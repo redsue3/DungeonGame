@@ -20,6 +20,8 @@ public class SaveData
     public string[] relicIds;
     public string[] foodIds;
     public int[]    foodCounts;
+    public int      maxReachedLayer;        // 가 본 가장 깊은 층 (비밀방 제단으로 오갈 수 있는 범위). 0 = 구버전 세이브 → currentLayer로 본다
+    public int[]    cardsGainedPerLayer;    // 층마다 얻은 카드 수 (인덱스 = 층). 층별 카드 획득 상한용
 }
 
 // 카드 전체 스탯 스냅샷 - 성소에서 만들어진 카드처럼 CardDatabase에 없는(그때그때 생성된)
@@ -50,7 +52,7 @@ public static class SaveSystem
 {
     private static string SavePath => Path.Combine(Application.persistentDataPath, "save.json");
 
-    public static void Save(PlayerCharacter player, int layer)
+    public static void Save(PlayerCharacter player, int layer, int maxReachedLayer = 0, int[] cardsGainedPerLayer = null)
     {
         var data = new SaveData
         {
@@ -68,6 +70,8 @@ public static class SaveSystem
             relicIds       = player.relics.GetAll().ToArray(),
             foodIds        = ExtractFoodIds(player.inventory),
             foodCounts     = ExtractFoodCounts(player.inventory),
+            maxReachedLayer     = maxReachedLayer,
+            cardsGainedPerLayer = cardsGainedPerLayer,
         };
 
         File.WriteAllText(SavePath, JsonUtility.ToJson(data, prettyPrint: true));

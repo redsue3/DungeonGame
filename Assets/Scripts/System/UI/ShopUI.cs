@@ -45,7 +45,8 @@ public class ShopUI : MonoBehaviour
         if (player == null) return;
 
         goldText.text     = $"보유 골드  {player.gold}";
-        shopTitleText.text = "상점";
+        var dm = DungeonManager.Instance;
+        shopTitleText.text = $"상점   (이 층에서 얻은 카드 {dm.CardsGainedOn(dm.CurrentLayer)}/{dm.CardCapFor(dm.CurrentLayer)})";
 
         BuildItemList();
     }
@@ -74,7 +75,8 @@ public class ShopUI : MonoBehaviour
             var btn = obj.GetComponent<Button>();
             if (btn != null)
             {
-                btn.interactable = !item.sold && player.gold >= item.price;
+                bool capped = item.type == ShopItemType.Card && DungeonManager.Instance.CardCapReached(DungeonManager.Instance.CurrentLayer);
+                btn.interactable = !item.sold && player.gold >= item.price && !capped;
                 btn.onClick.AddListener(() => OnBuyItem(idx));
             }
         }
