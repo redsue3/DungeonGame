@@ -45,7 +45,6 @@ public partial class RoomUI : MonoBehaviour
     private Vector2 heroTargetPos;
     private int heroFacing = 1;
     private int heroAnimFrame;
-    private float heroAnimTimer;
     private int lastHeroHp;
     private int lastPlayerBlock;
 
@@ -100,6 +99,9 @@ public partial class RoomUI : MonoBehaviour
         public int lastHp;
         public bool isBossOrElite;
         public TextMeshProUGUI letterText;   // 그림이 없는 적: 이름 첫 글자
+        public Vector2 stepFrom, stepTo;     // 움직임 (RoomUI.Motion.cs)
+        public float stepT = 1f, lungeT = 1f, hitT = 1f, phase;
+        public Vector2 lungeDir;
     }
 
     private class HandCardView
@@ -230,13 +232,12 @@ public partial class RoomUI : MonoBehaviour
         entitiesContainer.anchoredPosition = Vector2.zero;
         entitiesContainer.sizeDelta = Vector2.zero;
 
-        GameObject heroObj = new GameObject("Hero", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        GameObject heroObj = new GameObject("Hero", typeof(RectTransform));
         heroObj.transform.SetParent(entitiesContainer, false);
         heroTransform = heroObj.GetComponent<RectTransform>();
-        heroImage = heroObj.GetComponent<Image>();
-        heroImage.preserveAspect = true;
         heroTransform.pivot = new Vector2(0.5f, 0f);
         heroTransform.sizeDelta = new Vector2(100, 110);
+        BuildHeroBody(heroObj);
         BuildHeroHpBar();
 
         // 6. HUD
@@ -537,39 +538,15 @@ public partial class RoomUI : MonoBehaviour
             if (fadeTimer <= 0f) fadeOverlay.gameObject.SetActive(false);
         }
 
-        // Tween hero position
-        if (Vector2.Distance(heroWorldPos, heroTargetPos) > 0.01f)
-        {
-            heroWorldPos = Vector2.MoveTowards(heroWorldPos, heroTargetPos, Vector2.Distance(heroWorldPos, heroTargetPos) / 0.12f * Time.deltaTime);
-            heroTransform.anchoredPosition = heroWorldPos;
-        }
-
-        // Hero walk animation
-        if (heroAnimTimer > 0f)
-        {
-            heroAnimTimer -= Time.deltaTime;
-            var frames = SpriteBook.Frames(dm.Player.characterClass.ToString().ToLower() + "_walk_12f");
-            if (frames != null && frames.Length > 0)
-            {
-                int fIdx = Mathf.FloorToInt((0.25f - heroAnimTimer) / 0.25f * frames.Length) % frames.Length;
-                heroImage.sprite = frames[fIdx];
-            }
-        }
-        else
-        {
-            var frames = SpriteBook.Frames(dm.Player.characterClass.ToString().ToLower() + "_walk_12f");
-            if (frames != null && frames.Length > 0) heroImage.sprite = frames[0];
-        }
+        // 영웅·적 움직임 (걸음, 숨쉬기, 공격, 흔들림): RoomUI.Motion.cs
+        AnimateHero(dm);
+        bool heroAttacked = HeroJustPlayedCard(dm);
 
         // Tween enemies & update float numbers
         foreach (var kv in enemyViews)
         {
             var ev = kv.Value;
-            if (Vector2.Distance(ev.worldPos, ev.targetPos) > 0.01f)
-            {
-                ev.worldPos = Vector2.MoveTowards(ev.worldPos, ev.targetPos, Vector2.Distance(ev.worldPos, ev.targetPos) / 0.12f * Time.deltaTime);
-                ev.rect.anchoredPosition = ev.worldPos;
-            }
+            AnimateEnemy(ev);
             if (ev.boundEnemy != null)
             {
                 int curHp = ev.boundEnemy.enemy.currentHp;
@@ -578,6 +555,7 @@ public partial class RoomUI : MonoBehaviour
                     int diff = ev.lastHp - curHp;
                     SpawnFloatingNumber(ev.worldPos + new Vector2(0, 50), $"-{diff}", new Color(0.9f, 0.2f, 0.2f));
                     FlashImageColor(ev.image, Color.red, 0.15f);
+                    OnEnemyHit(ev, heroAttacked);
                     ev.lastHp = curHp;
                 }
                 else if (curHp > ev.lastHp)
@@ -595,6 +573,7 @@ public partial class RoomUI : MonoBehaviour
             int diff = lastHeroHp - dm.Player.currentHp;
             SpawnFloatingNumber(heroWorldPos + new Vector2(0, 50), $"-{diff}", new Color(0.9f, 0.2f, 0.2f));
             FlashImageColor(heroImage, Color.red, 0.15f);
+            OnHeroHit();
             lastHeroHp = dm.Player.currentHp;
         }
         else if (dm.Player.currentHp > lastHeroHp)
@@ -654,6 +633,7 @@ public partial class RoomUI : MonoBehaviour
         }
 
         // Input processing if tweening is past 70% (assume default 0.12s tween -> practically done every frame)
+        if (HandleExploreInput(dm)) return;   // 지도(M)·제단 창, F 상호작용 (RoomUI.Explore.cs)
         if (HandleOverlayInput()) return;   // 가방·덱·도감 창이 열려 있으면 이동·카드 입력 없음
         ProcessInput(dm);
     }
@@ -771,8 +751,7 @@ public partial class RoomUI : MonoBehaviour
             return;
         }
 
-        bool hasOffense = card.damage > 0 || card.poisonApply > 0 || card.burnApply > 0;
-        if (!hasOffense || card.isAoe)
+        if (!card.IsOffense || card.isAoe)
         {
             armedCardIndex = -1;
             var res = dm.RoomPlayCard(i, null);
@@ -781,40 +760,32 @@ public partial class RoomUI : MonoBehaviour
             return;
         }
 
-        // Targeted attack / status
+        // 한 대상 공격: 카드를 고르면 사거리가 칠해지고 공격할 적을 클릭한다.
+        // 같은 카드를 한 번 더 누르면(숫자 키 포함) 사거리 안에서 가장 가까운 적에게 쓴다.
         var room = dm.Rooms.current;
         var inRangeEnemies = room.enemies.Where(e => e.IsAlive && TurnSystem.Chebyshev(dm.Rooms.playerX, dm.Rooms.playerY, e.x, e.y) <= card.attackRange).ToList();
 
         if (inRangeEnemies.Count == 0)
         {
-            AddLocalLog("사거리 안에 적이 없다");
+            armedCardIndex = -1;
+            Refresh();
+            AddLocalLog($"사거리 {card.attackRange} 안에 적이 없다");
             return;
         }
-        else if (inRangeEnemies.Count == 1)
+
+        if (armedCardIndex == i)
         {
+            var nearest = inRangeEnemies.OrderBy(e => TurnSystem.Chebyshev(dm.Rooms.playerX, dm.Rooms.playerY, e.x, e.y)).First();
             armedCardIndex = -1;
-            var res = dm.RoomPlayCard(i, inRangeEnemies[0].enemy);
+            var res = dm.RoomPlayCard(i, nearest.enemy);
             Refresh();
             HandleCardResult(res);
-            return;
         }
         else
         {
-            if (armedCardIndex == i)
-            {
-                // Play on nearest in range
-                var nearest = inRangeEnemies.OrderBy(e => TurnSystem.Chebyshev(dm.Rooms.playerX, dm.Rooms.playerY, e.x, e.y)).First();
-                armedCardIndex = -1;
-                var res = dm.RoomPlayCard(i, nearest.enemy);
-                Refresh();
-                HandleCardResult(res);
-            }
-            else
-            {
-                armedCardIndex = i;
-                Refresh();
-                AddLocalLog("대상을 선택하세요.");
-            }
+            armedCardIndex = i;
+            Refresh();
+            AddLocalLog("공격할 적을 클릭하세요 (같은 카드를 다시 누르면 가장 가까운 적)");
         }
     }
 
@@ -838,6 +809,13 @@ public partial class RoomUI : MonoBehaviour
             var re = room.EnemyAt(x, y);
             if (re != null && re.IsAlive)
             {
+                var armedHand = dm.Player.deck.GetHand();
+                if (armedCardIndex < armedHand.Count &&
+                    TurnSystem.Chebyshev(dm.Rooms.playerX, dm.Rooms.playerY, x, y) > armedHand[armedCardIndex].attackRange)
+                {
+                    AddLocalLog("사거리 밖이다");   // 카드는 고른 채로 두고 다른 적을 고르게 한다
+                    return;
+                }
                 int cardIdx = armedCardIndex;
                 armedCardIndex = -1;
                 var res = dm.RoomPlayCard(cardIdx, re.enemy);
@@ -979,11 +957,14 @@ public partial class RoomUI : MonoBehaviour
 
                 // Hover / Range highlight
                 bool inRange = false;
+                bool targetable = false;   // 사거리 안의 살아 있는 적: 클릭하면 공격
                 if (armedCard != null)
                 {
                     if (TurnSystem.Chebyshev(dm.Rooms.playerX, dm.Rooms.playerY, x, y) <= armedCard.attackRange && room.IsFloor(x, y))
                     {
                         inRange = true;
+                        var occupant = room.EnemyAt(x, y);
+                        targetable = occupant != null && occupant.IsAlive;
                     }
                 }
 
@@ -997,7 +978,7 @@ public partial class RoomUI : MonoBehaviour
                     hlr.offsetMin = Vector2.zero;
                     hlr.offsetMax = Vector2.zero;
                     Image hli = hl.GetComponent<Image>();
-                    hli.color = new Color(1f, 0.83f, 0.3f, 0.18f);
+                    hli.color = targetable ? new Color(1f, 0.25f, 0.2f, 0.45f) : new Color(1f, 0.83f, 0.3f, 0.18f);
                     hli.raycastTarget = false;
                     rangeHighlightObjects.Add(hl);
                 }
@@ -1056,11 +1037,7 @@ public partial class RoomUI : MonoBehaviour
 
         // 4. Entities: Hero
         Vector2 targetHeroPos = new Vector2(180 + dm.Rooms.playerX * 120 + 60, -(216 + (dm.Rooms.playerY + 1) * 120));
-        if (roomChanged)
-        {
-            heroWorldPos = targetHeroPos;
-            heroTransform.anchoredPosition = heroWorldPos;
-        }
+        if (roomChanged) SnapHero(targetHeroPos);
         heroTargetPos = targetHeroPos;
         if (roomChanged) lastHeroHp = dm.Player.currentHp;   // 그 밖에는 Update가 차이를 보고 -N/+N을 띄운 뒤 맞춘다
         lastPlayerBlock = dm.Player.block;
@@ -1097,17 +1074,12 @@ public partial class RoomUI : MonoBehaviour
                 ev.isBossOrElite = re.enemy.isBoss || re.enemy.isElite;
                 ApplyEnemyLook(ev, re);
                 Vector2 pos = new Vector2(180 + re.x * 120 + 60, -(216 + (re.y + 1) * 120));
-                ev.worldPos = pos;
-                ev.targetPos = pos;
-                ev.rect.anchoredPosition = pos;
+                ev.phase = UnityEngine.Random.value * 6.28f;
+                SnapEnemy(ev, pos);
             }
 
             Vector2 newTargetPos = new Vector2(180 + re.x * 120 + 60, -(216 + (re.y + 1) * 120));
-            if (roomChanged)
-            {
-                ev.worldPos = newTargetPos;
-                ev.rect.anchoredPosition = newTargetPos;
-            }
+            if (roomChanged) SnapEnemy(ev, newTargetPos);
             ev.targetPos = newTargetPos;
 
             // Update badge & hp bar
@@ -1370,12 +1342,14 @@ public partial class RoomUI : MonoBehaviour
                 foodButtonRoots[i].gameObject.SetActive(false);
             }
         }
+
+        RefreshExplore(dm);   // 현재 위치 점·F 안내·비밀방 (RoomUI.Explore.cs)
     }
 
     // 카드 높이: 평소엔 윗부분 80px(비용·이름)만 보이고, 마우스가 그 카드 자리(아래 250px) 안이면 다 보이고, 고른 카드는 더 높이.
     // 올라간 카드 밖으로 마우스가 빠져 깜빡이지 않게, 판정은 카드 자리(가로 170px × 아래 250px)로 한다.
     // 쉬는 손패는 방의 영웅·적보다 뒤에 둬서 맨 아랫줄을 가리지 않고, 카드를 보거나 고를 때만 맨 앞으로 낸다.
-    private const float CardRestY = -160f, CardHoverY = 10f, CardArmedY = 30f;
+    private const float CardRestY = -160f, CardHoverY = 10f, CardArmedY = -90f;   // 고른 카드는 조금만 올려서 아래 두 줄의 적을 가리지 않게 (클릭해야 하므로)
     private bool handInFront = true;
 
     private void UpdateCardLift()
@@ -1439,8 +1413,10 @@ public partial class RoomUI : MonoBehaviour
         imgRt.anchorMax = Vector2.one;
         imgRt.offsetMin = Vector2.zero;
         imgRt.offsetMax = Vector2.zero;
+        imgRt.pivot = new Vector2(0.5f, 0f);   // 숨쉬기·뛰기 크기 변화를 발밑 기준으로
         Image img = imgObj.GetComponent<Image>();
         img.preserveAspect = true;
+        img.raycastTarget = false;   // 적 그림이 클릭을 먹으면 그 밑 칸 버튼(대상 선택)에 안 닿는다
 
         // Badge
         GameObject badgeBg = new GameObject("BadgeBg", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
@@ -1486,6 +1462,7 @@ public partial class RoomUI : MonoBehaviour
         hpBgRt.offsetMin = Vector2.zero;
         hpBgRt.offsetMax = Vector2.zero;
         hpBgObj.GetComponent<Image>().color = new Color(0.16f, 0.16f, 0.16f);
+        hpBgObj.GetComponent<Image>().raycastTarget = false;
 
         GameObject hpFillObj = new GameObject("Fill", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
         hpFillObj.transform.SetParent(hpRoot.transform, false);
@@ -1495,6 +1472,7 @@ public partial class RoomUI : MonoBehaviour
         hpFillRt.offsetMin = Vector2.zero;
         hpFillRt.offsetMax = Vector2.zero;
         hpFillObj.GetComponent<Image>().color = new Color(0.75f, 0.22f, 0.17f);
+        hpFillObj.GetComponent<Image>().raycastTarget = false;
 
         GameObject hpTxtObj = new GameObject("HpText", typeof(RectTransform), typeof(TextMeshProUGUI));
         hpTxtObj.transform.SetParent(root.transform, false);

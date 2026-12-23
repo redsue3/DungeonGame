@@ -37,7 +37,8 @@ public class RewardUI : MonoBehaviour
         if (reward == null) return;
 
         goldRewardText.text = $"골드 +{reward.gold}";
-        titleText.text      = "카드를 1장 선택하세요";
+        titleText.text      = reward.cardChoices.Count > 0 ? "카드를 1장 선택하세요"
+                            : "이 층에서 얻을 수 있는 카드를 다 모았다 (다음 층으로 가면 더 얻을 수 있다)";
 
         if (foodRewardText != null)
         {

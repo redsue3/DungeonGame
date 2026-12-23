@@ -30,6 +30,7 @@ public partial class DungeonManager : MonoBehaviour
         Player       = PlayerFactory.Create(cls);
         currentLayer = 1;
         CurrentFloor = null;   // 옛 큰 맵은 쓰지 않는다 (방 격자 모드)
+        ResetExploration(1, null);
         BuildLayer();
         Debug.Log($"[DungeonManager] 런 시작: {Player.characterName}  계층:{currentLayer}");
         TransitionTo(GameState.DungeonMap);
@@ -45,6 +46,7 @@ public partial class DungeonManager : MonoBehaviour
         Player       = SaveSystem.RestorePlayer(data);
         currentLayer = data.currentLayer;
         CurrentFloor = null;
+        ResetExploration(Mathf.Max(data.maxReachedLayer, data.currentLayer), data.cardsGainedPerLayer);
         BuildLayer();
         Debug.Log($"[DungeonManager] 이어하기: {Player.characterName}  계층:{currentLayer}");
         TransitionTo(GameState.DungeonMap);
@@ -282,9 +284,11 @@ public partial class DungeonManager : MonoBehaviour
             return;
         }
 
+        pendingRewardLayer = currentLayer;   // 보스를 잡으면 아래에서 층이 바뀌므로, 카드는 잡은 층의 몫으로 센다
         pendingReward = new BattleReward
         {
-            cardChoices = LootTable.RollCardRewards(currentLayer, isBoss ? 3 : isElite ? 2 : 1),
+            cardChoices = CardCapReached(currentLayer) ? new List<string>()
+                        : LootTable.RollCardRewards(currentLayer, isBoss ? 3 : isElite ? 2 : 1),
             gold        = gold,
             foodId      = foodId,
             relicId     = relicId,
@@ -293,6 +297,7 @@ public partial class DungeonManager : MonoBehaviour
         if (isBoss)
         {
             currentLayer++;
+            maxReachedLayer = Mathf.Max(maxReachedLayer, currentLayer);
             BuildLayer();   // 다음 계층의 방 격자 (보상 화면을 닫으면 그 시작 방에 서 있다)
         }
 
@@ -327,15 +332,16 @@ public partial class DungeonManager : MonoBehaviour
         if (card != null)
         {
             Player.deck.AddCard(card);
+            CountCardGained(pendingRewardLayer);
             Debug.Log($"[DungeonManager] 카드 획득: {card.cardName}");
         }
-        SaveSystem.Save(Player, currentLayer);
+        SaveRun();
         TransitionTo(GameState.DungeonMap);
     }
 
     public void SkipCardReward()
     {
-        SaveSystem.Save(Player, currentLayer);
+        SaveRun();
         TransitionTo(GameState.DungeonMap);
     }
 
@@ -345,7 +351,7 @@ public partial class DungeonManager : MonoBehaviour
         int heal = Mathf.RoundToInt(Player.maxHp * 0.3f);
         Player.Heal(heal);
         MarkRoomDone();
-        SaveSystem.Save(Player, currentLayer);
+        SaveRun();
         TransitionTo(GameState.DungeonMap);
     }
 
@@ -358,10 +364,17 @@ public partial class DungeonManager : MonoBehaviour
     // 상점 구매 - UI에서 호출 (index: ShopSystem.Items 인덱스)
     public bool BuyShopItem(int index)
     {
+        bool isCard = index >= 0 && index < shop.Items.Count && shop.Items[index].type == ShopItemType.Card;
+        if (isCard && CardCapReached(currentLayer))
+        {
+            ForwardLog($"이 층에서 얻을 수 있는 카드를 다 모았다 ({CardCapFor(currentLayer)}장)");
+            return false;
+        }
         bool success = shop.TryBuy(index, Player);
         if (success)
         {
             ShopItem item = shop.Items[index];
+            if (isCard) CountCardGained(currentLayer);
             if (item.type == ShopItemType.RemoveCard) shopCardRemovePurchased = true;
             shopPurchasedThisVisit = true;
         }
@@ -387,7 +400,7 @@ public partial class DungeonManager : MonoBehaviour
 
         Player.ChangeHunger(food.hungerRestore);
         Debug.Log($"[DungeonManager] {food.displayName} 섭취 → 배고픔 +{food.hungerRestore} (현재 {Player.hunger}/{Player.maxHunger})");
-        if (Turns == null || !Turns.InCombat) SaveSystem.Save(Player, currentLayer);   // 전투 중 저장 → 이어하기로 전투를 빠져나가는 것 막기
+        if (Turns == null || !Turns.InCombat) SaveRun();   // 전투 중 저장 → 이어하기로 전투를 빠져나가는 것 막기
         return true;
     }
 
@@ -416,7 +429,7 @@ public partial class DungeonManager : MonoBehaviour
 
         MarkRoomDone();
         pendingShrineOptions = null;
-        SaveSystem.Save(Player, currentLayer);
+        SaveRun();
         TransitionTo(GameState.DungeonMap);
         return true;
     }
@@ -425,7 +438,7 @@ public partial class DungeonManager : MonoBehaviour
     public void LeaveShop()
     {
         if (shopPurchasedThisVisit) MarkRoomDone();
-        SaveSystem.Save(Player, currentLayer);
+        SaveRun();
         TransitionTo(GameState.DungeonMap);
     }
 

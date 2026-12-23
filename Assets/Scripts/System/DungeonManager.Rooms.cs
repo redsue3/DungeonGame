@@ -17,8 +17,19 @@ public partial class DungeonManager
     private readonly HashSet<string> usedOnceRelics = new HashSet<string>();
     private readonly System.Random roomRng = new System.Random();
 
-    // 현재 계층의 방 격자를 새로 만들고 시작 방에 들어간다
+    // 현재 계층의 방 격자를 새로 만들고 시작 방에 들어간다 (이미 가 본 층이면 그 격자를 다시 쓴다)
     private void BuildLayer()
+    {
+        if (!floors.TryGetValue(currentLayer, out RoomFloor layerFloor))
+        {
+            layerFloor = RoomFloorGenerator.Generate(currentLayer, roomRng, RoomTemplateLibrary.LoadDefault());
+            floors[currentLayer] = layerFloor;
+        }
+        AttachFloor(layerFloor);
+    }
+
+    // 층 격자에 새 TurnSystem을 붙이고 floor.current 방에 들어간다
+    private void AttachFloor(RoomFloor layerFloor)
     {
         if (Turns != null)
         {
@@ -31,7 +42,7 @@ public partial class DungeonManager
             Turns.Detach();   // 보스 처치 직후 층이 바뀌면 옛 TurnSystem은 남은 턴 처리를 멈춘다
         }
 
-        Rooms = RoomFloorGenerator.Generate(currentLayer, roomRng, RoomTemplateLibrary.LoadDefault());
+        Rooms = layerFloor;
         Turns = new TurnSystem(Rooms, Player);
         Turns.RoomEntered  += OnRoomEntered;
         Turns.RoomCleared  += OnRoomCleared;
@@ -79,26 +90,7 @@ public partial class DungeonManager
         var p = new Vector2Int(Rooms.playerX, Rooms.playerY);
 
         if (room.items.Remove(p)) PickUpItem();
-
-        if (!room.cleared && p == RoomCenter)
-        {
-            switch (room.kind)
-            {
-                case RoomKind.Rest:
-                    OpenRoomEvent(room, GameState.Rest);
-                    break;
-                case RoomKind.Shop:
-                    shop.Generate(currentLayer, Player);
-                    shopCardRemovePurchased = false;
-                    shopPurchasedThisVisit  = false;
-                    OpenRoomEvent(room, GameState.Shop);
-                    break;
-                case RoomKind.Shrine:
-                    pendingShrineOptions = ShrineSystem.GenerateOptions(Player);
-                    OpenRoomEvent(room, GameState.Shrine);
-                    break;
-            }
-        }
+        // 휴식·상점·성소는 밟아도 바로 열리지 않는다. 가까이 가서 F (RoomInteract)
     }
 
     private void OpenRoomEvent(RoomNode room, GameState state)

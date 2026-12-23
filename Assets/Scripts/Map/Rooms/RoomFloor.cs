@@ -84,6 +84,13 @@ public class RoomFloor
     public RoomNode start, boss, current;
     public int playerX, playerY;
 
+    // 비밀방: 격자(grid)와 rooms 목록에 넣지 않아서 지도·미니맵에 나오지 않는다.
+    // secretHost의 secretDir 쪽 문 칸은 문이 없는 벽처럼 보이고, 그쪽으로 걸어 들어가면 비밀방으로 넘어간다 (TurnSystem.TryMove).
+    // Neighbor()는 비밀방을 돌려주지 않는다. 비밀방에서 나갈 때는 격자에 있는 secretHost가 그대로 이웃이 된다.
+    public RoomNode secret, secretHost;
+    public Dir secretDir;
+    public bool secretFound;
+
     public RoomNode Neighbor(RoomNode r, Dir d)
     {
         if (r == null) return null;
@@ -281,36 +288,71 @@ public static class RoomFloorGenerator
         // 5. 적 및 아이템 배치
         foreach (var room in floor.rooms)
         {
-            // 아이템 복사
             if (room.template.itemSpots != null)
+                foreach (var pos in room.template.itemSpots) room.items.Add(pos);
+            SpawnEnemies(room, layer, rng);
+        }
+
+        // 5-1. 비밀방 (지도에 안 나옴)
+        PlaceSecretRoom(floor, layer, rng, templates);
+
+        // 6. 초기화 마무리
+        floor.start.visited = true;
+        floor.current = floor.start;
+        floor.playerX = RoomRules.Width / 2;
+        floor.playerY = RoomRules.Height / 2;
+
+        return floor;
+    }
+
+    // 전투 방(일반·정예·보스)에 틀의 적 자리대로 적을 세운다. 층을 다시 찾아왔을 때 적을 되살리는 데도 쓴다.
+    public static void SpawnEnemies(RoomNode room, int layer, System.Random rng)
+    {
+        // 적 배치
+        if (room.kind == RoomKind.Normal || room.kind == RoomKind.Elite)
+        {
+            bool isEliteRoom = (room.kind == RoomKind.Elite);
+            bool firstSpot = true;
+
+            if (room.template.enemySpots != null)
             {
-                foreach (var pos in room.template.itemSpots)
+                foreach (var spot in room.template.enemySpots)
                 {
-                    room.items.Add(pos);
+                    string enemyId;
+                    if (isEliteRoom && firstSpot)
+                    {
+                        enemyId = EnemyRoster.PickElite(layer, rng);
+                        firstSpot = false;
+                    }
+                    else
+                    {
+                        enemyId = EnemyRoster.PickNormal(layer, rng);
+                    }
+
+                    var enemy = EnemyFactory.Create(enemyId);
+                    if (enemy != null)
+                    {
+                        enemy.x = spot.x;
+                        enemy.y = spot.y;
+                        room.enemies.Add(new RoomEnemy
+                        {
+                            enemyId = enemyId,
+                            enemy = enemy,
+                            x = spot.x,
+                            y = spot.y,
+                            ticksUntilAction = TurnRules.EnemyTicksPerAction
+                        });
+                    }
                 }
             }
 
-            // 적 배치
-            if (room.kind == RoomKind.Normal || room.kind == RoomKind.Elite)
+            if (room.template.optionalEnemySpots != null)
             {
-                bool isEliteRoom = (room.kind == RoomKind.Elite);
-                bool firstSpot = true;
-
-                if (room.template.enemySpots != null)
+                foreach (var spot in room.template.optionalEnemySpots)
                 {
-                    foreach (var spot in room.template.enemySpots)
+                    if (rng.NextDouble() < 0.5)
                     {
-                        string enemyId;
-                        if (isEliteRoom && firstSpot)
-                        {
-                            enemyId = EnemyRoster.PickElite(layer, rng);
-                            firstSpot = false;
-                        }
-                        else
-                        {
-                            enemyId = EnemyRoster.PickNormal(layer, rng);
-                        }
-
+                        string enemyId = EnemyRoster.PickNormal(layer, rng);
                         var enemy = EnemyFactory.Create(enemyId);
                         if (enemy != null)
                         {
@@ -327,65 +369,77 @@ public static class RoomFloorGenerator
                         }
                     }
                 }
-
-                if (room.template.optionalEnemySpots != null)
-                {
-                    foreach (var spot in room.template.optionalEnemySpots)
-                    {
-                        if (rng.NextDouble() < 0.5)
-                        {
-                            string enemyId = EnemyRoster.PickNormal(layer, rng);
-                            var enemy = EnemyFactory.Create(enemyId);
-                            if (enemy != null)
-                            {
-                                enemy.x = spot.x;
-                                enemy.y = spot.y;
-                                room.enemies.Add(new RoomEnemy
-                                {
-                                    enemyId = enemyId,
-                                    enemy = enemy,
-                                    x = spot.x,
-                                    y = spot.y,
-                                    ticksUntilAction = TurnRules.EnemyTicksPerAction
-                                });
-                            }
-                        }
-                    }
-                }
             }
-            else if (room.kind == RoomKind.Boss)
+        }
+        else if (room.kind == RoomKind.Boss)
+        {
+            string bossId = EnemyRoster.BossId(layer);
+            if (room.template.bossSpots != null)
             {
-                string bossId = EnemyRoster.BossId(layer);
-                if (room.template.bossSpots != null)
+                foreach (var spot in room.template.bossSpots)
                 {
-                    foreach (var spot in room.template.bossSpots)
+                    var enemy = EnemyFactory.Create(bossId);
+                    if (enemy != null)
                     {
-                        var enemy = EnemyFactory.Create(bossId);
-                        if (enemy != null)
+                        enemy.x = spot.x;
+                        enemy.y = spot.y;
+                        room.enemies.Add(new RoomEnemy
                         {
-                            enemy.x = spot.x;
-                            enemy.y = spot.y;
-                            room.enemies.Add(new RoomEnemy
-                            {
-                                enemyId = bossId,
-                                enemy = enemy,
-                                x = spot.x,
-                                y = spot.y,
-                                ticksUntilAction = TurnRules.EnemyTicksPerAction
-                            });
-                        }
+                            enemyId = bossId,
+                            enemy = enemy,
+                            x = spot.x,
+                            y = spot.y,
+                            ticksUntilAction = TurnRules.EnemyTicksPerAction
+                        });
                     }
                 }
             }
         }
+    }
 
-        // 6. 초기화 마무리
-        floor.start.visited = true;
-        floor.current = floor.start;
-        floor.playerX = RoomRules.Width / 2;
-        floor.playerY = RoomRules.Height / 2;
+    // 문이 없는 빈 격자 칸 중 하나에 비밀방을 붙인다. 시작 방·보스 방에는 붙이지 않는다.
+    private static void PlaceSecretRoom(RoomFloor floor, int layer, System.Random rng, List<RoomTemplate> templates)
+    {
+        var spots = new List<(RoomNode host, Dir dir, int gx, int gy)>();
+        foreach (var room in floor.rooms)
+        {
+            if (room.kind == RoomKind.Start || room.kind == RoomKind.Boss) continue;
+            foreach (var d in RoomRules.AllDirs)
+            {
+                Vector2Int off = RoomRules.Offset(d);
+                int nx = room.gx + off.x, ny = room.gy + off.y;
+                if (nx < 0 || nx >= RoomRules.GridSize || ny < 0 || ny >= RoomRules.GridSize) continue;
+                if (floor.grid[nx, ny] != null) continue;
+                spots.Add((room, d, nx, ny));
+            }
+        }
+        if (spots.Count == 0) return;
 
-        return floor;
+        var template = RoomTemplateLibrary.Pick(templates, RoomKind.Secret, layer, rng);
+        if (template == null) return;
+
+        var pick = spots[rng.Next(spots.Count)];
+        var secret = new RoomNode { gx = pick.gx, gy = pick.gy, kind = RoomKind.Secret, template = template, cleared = false };
+        secret.doors[(int)RoomRules.Opposite(pick.dir)] = true;
+        if (template.itemSpots != null)
+            foreach (var pos in template.itemSpots) secret.items.Add(pos);
+
+        floor.secret = secret;
+        floor.secretHost = pick.host;
+        floor.secretDir = pick.dir;
+    }
+
+    // 층을 다시 찾아왔을 때: 잡아 둔 일반·정예 방에 적을 새로 세운다 (보스는 되살리지 않는다)
+    public static void Respawn(RoomFloor floor, System.Random rng)
+    {
+        foreach (var room in floor.rooms)
+        {
+            if (room.kind != RoomKind.Normal && room.kind != RoomKind.Elite) continue;
+            if (room.HasLivingEnemies) continue;
+            room.enemies.Clear();
+            room.cleared = false;
+            SpawnEnemies(room, floor.Layer, rng);
+        }
     }
 
     private static int CountDoors(RoomNode r)
