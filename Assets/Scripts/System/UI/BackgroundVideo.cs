@@ -155,6 +155,23 @@ public class BackgroundVideo : MonoBehaviour
             rawImage.enabled = false;
     }
 
+    // 캐릭터 선택 화면에서 고른 직업의 배경 (charselect-warrior 등). 파일이 없으면 공용 charselect를 쓴다
+    private static string classSelectKey;
+
+    public static void ShowCharacterSelect(CharacterClass cls)
+    {
+        classSelectKey = "charselect-" + cls.ToString().ToLowerInvariant();
+        if (Instance == null || TitleScreen.IsOpen) return;
+        if (DungeonManager.Instance != null && DungeonManager.Instance.CurrentState != GameState.CharacterSelect) return;
+        Instance.ShowInternal(GameState.CharacterSelect, UIManager.Instance != null ? UIManager.Instance.characterSelectPanel : null);
+    }
+
+    private static bool VideoExists(string key)
+    {
+        if (Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.WebGLPlayer) return true;
+        return File.Exists(Path.Combine(Application.streamingAssetsPath, "Backgrounds", key + ".mp4"));
+    }
+
     // 상태 전환 시 UI 패널과 함께 호출되는 진입점
     public static void Show(GameState state, GameObject panel)
     {
@@ -211,7 +228,8 @@ public class BackgroundVideo : MonoBehaviour
         switch (state)
         {
             case GameState.CharacterSelect:
-                return "charselect";
+                if (TitleScreen.IsOpen) return "title";   // 게임을 켜면 먼저 나오는 타이틀 화면
+                return classSelectKey != null && VideoExists(classSelectKey) ? classSelectKey : "charselect";
 
             case GameState.DungeonMap:
                 return "room" + layer;
