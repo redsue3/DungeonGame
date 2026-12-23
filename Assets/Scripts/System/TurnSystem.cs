@@ -127,8 +127,9 @@ public class TurnSystem {
 
             if (card.isAoe) {
                 foreach (var re in livingEnemies) {
-                    targets.Add(re.enemy);
+                    if (Chebyshev(floor.playerX, floor.playerY, re.x, re.y) <= card.attackRange) targets.Add(re.enemy);
                 }
+                if (targets.Count == 0) return TurnResult.OutOfRange;
             } else {
                 Enemy resolvedEnemy = null;
                 if (target != null && target.IsAlive) {
