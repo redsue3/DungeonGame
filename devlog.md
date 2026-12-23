@@ -1039,3 +1039,16 @@ bestiary.md id 중복 시 경고 후 처음 것만, `LogicVerify` 대각선 검�
 - 전투 중 Esc → 타이틀로 → 이어하기로 지는 전투를 빠져나가던 것: 전투 중에는 타이틀로 버튼 잠금, 전투 중 음식 먹을 때 저장 안 함.
 - 영웅 -N/+N 숫자와 붉은 깜빡임이 안 나오던 것: Refresh가 방이 바뀔 때만 `lastHeroHp`를 맞춤. 적 막타 숫자도 그림 지우기 전에 띄움.
 - 보스 처치로 층이 바뀐 뒤 옛 TurnSystem이 남은 턴(독·화상 등)을 처리하던 것: `TurnSystem.Detach()`로 멈춤 (체험판은 1층이라 당장 안 나오지만 2층 열 때 대비).
+
+## 타이틀 화면 + 캐릭터별 선택 배경 + 방 틀 6개 추가 (2026-12-23, ⚠️ Play 모드 미검증)
+
+**요청**: 만들어 둔 배경이 적용돼 있는지 확인하고, 게임 시작 배경·캐릭터별 선택 배경·여러 방식으로 플레이할 수 있는 맵 디자인 중 빠진 것을 만들어 적용.
+
+**확인**: 배경 영상 14개(StreamingAssets/Backgrounds)는 이미 상태별로 재생되고 있었음. 빠진 것은 (1) 게임을 켜면 바로 캐릭터 선택이라 타이틀 화면이 없고 title 영상은 게임오버·승리에만 쓰임 (2) 선택 배경이 네 직업 공용 하나 (3) 방 틀 10개로 싸우는 방식이 비슷함.
+
+**변경**
+- `TitleScreen`(새 파일, 코드로 만들어짐): 게임 시작·Esc 메뉴 타이틀로 때 title 영상 위에 로고(`GameVersion.GameTitle`, 임시 "던전게임") + 새 게임(Enter)·이어하기(세이브 있을 때)·게임 종료. 열려 있는 동안 캐릭터 선택 패널 숨김. 자동 점검처럼 StartRun이 바로 불리면 스스로 닫힘.
+- 캐릭터별 선택 배경 4개 `charselect-{warrior,rogue,mage,paladin}.mp4`: 무기고 영상에서 그 직업 자리(깃발·장비)를 1.25배로 당기고 나머지를 직업 색으로 어둡게 가림. 만드는 스크립트 `ArtSource/backgrounds/charselect/mk-class-variants.py`, 미리보기 `previews/charselect-classes.png`. 직업 버튼을 누르면 `BackgroundVideo.ShowCharacterSelect`로 바뀌고, 파일이 없으면 공용 charselect.
+- 방 틀 6개(rooms.txt): gate_chamber(좁은 틈, 근접이 막기) · trench(구덩이 너머 원거리) · cover_block(바위로 시야 끊고 치고 빠지기) · bridge_cross(2·3층, 길목 싸움) · guarded_cache(굴 속 아이템과 지키는 적) · boss_ring(보스 둘레 구덩이·기둥).
+
+**검증**: 런타임 스크립트 dotnet 컴파일 에러 0. 새 방 틀은 크기·문 칸·바닥 연결 규칙을 파이썬으로 확인(16개 모두 통과). Play 모드·LogicVerify는 PC에서 확인 필요.

@@ -4,6 +4,10 @@ using UnityEngine;
 // 버전 숫자는 Player Settings의 Version(Application.version)을 그대로 쓴다.
 public static class GameVersion
 {
+    // 타이틀 화면 로고 글자 (정식 게임 이름이 정해지면 여기만 바꾼다)
+    public const string GameTitle    = "던전게임";
+    public const string GameSubtitle = "황금 곳간의 문";
+
     // 얼리엑세스 0.1은 1층(보스까지)만 플레이할 수 있다. 정식판으로 갈 때 false로 바꾸면 3층까지 열린다.
     public const bool IsEarlyAccess    = true;
     public const int  EarlyAccessLayers = 1;

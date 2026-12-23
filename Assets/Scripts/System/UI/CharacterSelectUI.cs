@@ -102,6 +102,9 @@ public class CharacterSelectUI : MonoBehaviour
         SetButtonHighlight(rogueBtn,   cls == CharacterClass.Rogue);
         SetButtonHighlight(mageBtn,    cls == CharacterClass.Mage);
         SetButtonHighlight(paladinBtn, cls == CharacterClass.Paladin);
+
+        // 직업마다 무기고의 그 직업 자리를 비추는 배경으로 바꾼다
+        BackgroundVideo.ShowCharacterSelect(cls);
     }
 
     private void OnConfirm() => DungeonManager.Instance.StartRun(selectedClass);
