@@ -13,6 +13,15 @@ MonoBehaviour:
   m_Name: SpriteBook
   m_EditorClassIdentifier: Assembly-CSharp::SpriteBook
   entries:
+  - id: bandit_raider
+    frames:
+    - {fileID: 5166566394161461141, guid: 4962c374e32e44f2b99e9b6afc5c70a6, type: 3}
+  - id: bat_swarm
+    frames:
+    - {fileID: 6228264562240763669, guid: 3a2e024785e64e0e9fccc7d6d57ca1d8, type: 3}
+  - id: bone_golem
+    frames:
+    - {fileID: 5231210232122491519, guid: 412bde45bdb445e9bfca87f7f2a31805, type: 3}
   - id: cursed_warrior
     frames:
     - {fileID: 3186807454683541169, guid: 46dcd9f87832a4f4a86ed8e83ede0f3a, type: 3}
@@ -25,15 +34,24 @@ MonoBehaviour:
   - id: demon_lord_boss
     frames:
     - {fileID: 5544589088731340564, guid: 012d5df1cb01e3643937411253d73835, type: 3}
+  - id: fallen_knight
+    frames:
+    - {fileID: 7371038288449148441, guid: e6acff407b044c93a96cac468a8125d3, type: 3}
   - id: giant_slime_boss
     frames:
     - {fileID: 4451401013743952428, guid: e07244d4f01e73a4bb79a000dfdd9154, type: 3}
   - id: goblin_elite
     frames:
     - {fileID: 8644225321724973219, guid: 2762639d4ab559a48ba0a68a6d6c15f3, type: 3}
+  - id: goblin_scout
+    frames:
+    - {fileID: 1035608598098023228, guid: f1a243075d3d4e7babc189aba1bffc53, type: 3}
   - id: orc
     frames:
     - {fileID: 6362832775884612094, guid: 48d7baef729312a479f4258ab408a1bd, type: 3}
+  - id: orc_grunt
+    frames:
+    - {fileID: 1642584934187439217, guid: 687997c8d00e497cb6616e9812711430, type: 3}
   - id: orc_warchief_boss
     frames:
     - {fileID: -3944348996084692377, guid: 356bbb167ede4f849a4cb934f1107163, type: 3}
@@ -46,12 +64,21 @@ MonoBehaviour:
   - id: skeleton_elite
     frames:
     - {fileID: 7768800795206929489, guid: c8eb2be2de94f4f4bb89a906fd440273, type: 3}
+  - id: skeleton_soldier
+    frames:
+    - {fileID: 5200636352400189801, guid: cd7abf8518cf4b648461aa073b0e4a76, type: 3}
   - id: slime
     frames:
     - {fileID: 368543389579951487, guid: 23ff23117ec82af4e99107e22d1ff16d, type: 3}
+  - id: swamp_viper
+    frames:
+    - {fileID: 2626326480998642043, guid: 0f3775a6e8f14dd286b09d6d8d939872, type: 3}
   - id: thief
     frames:
     - {fileID: -2262647735747319561, guid: c48683f1743f4e64395e4671a582f993, type: 3}
+  - id: wraith
+    frames:
+    - {fileID: 354121702301220363, guid: 74bf2734a6114c9395eef785d3ab2963, type: 3}
   - id: mage_idle_48f
     frames:
     - {fileID: -275277884, guid: 11da8cea52335f047b235251a154f0b0, type: 3}
