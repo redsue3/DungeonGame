@@ -22,7 +22,10 @@ public static class KoreanFontBaker
     private const string TmpSettingsPath  = "Assets/TextMesh Pro/Resources/TMP Settings.asset";
 
     [MenuItem("DungeonGame/한글 폰트 정적 베이크")]
-    public static void Bake()
+    public static void Bake() => TryBake();
+
+    // BuildScript도 빌드 전에 부른다 - 실패하면 false
+    public static bool TryBake()
     {
         string characters = CollectKoreanCharacters();
         Debug.Log($"[KoreanFontBaker] Assets/Scripts·StreamingAssets에서 한글 {characters.Length}자 수집");
@@ -31,7 +34,7 @@ public static class KoreanFontBaker
         if (sourceFont == null)
         {
             Debug.LogError($"[KoreanFontBaker] 소스 폰트를 못 찾음: {SourceFontPath}");
-            return;
+            return false;
         }
 
         // Dynamic으로 새로 만들어서 필요한 글자를 전부 채운 뒤 Static으로 전환한다
@@ -53,7 +56,7 @@ public static class KoreanFontBaker
         if (fontAsset == null)
         {
             Debug.LogError("[KoreanFontBaker] TMP_FontAsset.CreateFontAsset 실패");
-            return;
+            return false;
         }
 
         bool allAdded = fontAsset.TryAddCharacters(characters, out string missing);
@@ -90,13 +93,14 @@ public static class KoreanFontBaker
         if (!SwapFallbackReference(savedAsset))
         {
             Debug.LogError("[KoreanFontBaker] TMP Settings 폴백 목록에서 기존 NotoSansKR SDF를 못 찾음 - 수동으로 교체 필요");
-            return;
+            return false;
         }
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
 
         Debug.Log($"[KoreanFontBaker] 완료 - {NewFontAssetPath} (Static)로 폴백 교체됨. 기존 {OldFontAssetPath}는 더는 안 쓰여서 빌드에서 자동으로 빠짐.");
+        return true;
     }
 
     private static bool SwapFallbackReference(TMP_FontAsset newAsset)
@@ -126,7 +130,7 @@ public static class KoreanFontBaker
         return replaced;
     }
 
-    private static string CollectKoreanCharacters()
+    public static string CollectKoreanCharacters()
     {
         var unique = new System.Collections.Generic.HashSet<char>();
         var paths = new System.Collections.Generic.List<string>();

@@ -1012,3 +1012,30 @@ bestiary.md id 중복 시 경고 후 처음 것만, `LogicVerify` 대각선 검�
 - 배경 그림의 옆문이 격자보다 한 칸 바깥에 있음.
 - 옛 코드(`BattleManager`, `BattleUI`, `DungeonMapUI`, `FloorGenerator`, `EnemyAiSystem`, `BattleGridSystem`, `MapCardSystem`, `PlaytestRunner`)는 아직 남김 — 직접 플레이해 본 뒤 지움.
 - master에는 PR #5로 합칠 예정.
+
+---
+
+## 얼리엑세스 0.1 준비: 1층 체험판 + 출시 기본 장치 (2026-12-22, 브랜치 `claude/project-thread-3ygb0w`, ⚠️ Play 모드 미검증)
+
+**요청**: 12/21 올라간 방 격자 턴제 버전을 바탕으로 출시할 만한 미리해보기를 만들어 얼리엑세스 0.1로 내기. 출시 경로는 스토브 자체 심의 → 그 등급으로 스팀.
+
+**변경**
+- `GameVersion`(새 파일): `IsEarlyAccess = true`면 1층 보스가 마지막(`FinalLayer`), false면 3층까지. 버전 표시는 `Application.version`.
+- Player Settings Version 1.0 → 0.1.0. 타이틀(캐릭터 선택) 오른쪽 아래와 Esc 메뉴에 "얼리엑세스 v0.1.0" 표시.
+- 승리 화면: 얼리엑세스면 "거대 슬라임 격파! 얼리엑세스 체험은 여기까지입니다" 문구.
+- 게임오버·승리로 바뀌는 순간 세이브 삭제(창을 그냥 닫아도 끝난 판이 이어하기로 살아나지 않게).
+- 12/02 출시 준비 작업에서 옮김: 빌드 씬 목록에 GameScene, `BuildScript`(메뉴 DungeonGame > Windows 빌드 / 배치모드 `BuildScript.BuildWindowsBatch`), Esc 일시정지 메뉴(`PauseMenu`).
+- Esc 겹침 처리: 방 화면이 Esc를 창 닫기·카드 선택 취소에 쓴 프레임에는 `PauseMenu.ConsumeEscape()`로 메뉴가 안 열림(메뉴는 LateUpdate에서 확인). 메뉴가 열려 있으면 방 화면 입력 무시.
+- 12/02의 층 저장(FloorSnapshot)은 옛 큰 맵용이라 옮기지 않음 → 이어하기 하면 영웅 상태는 그대로, 층은 새로 만들어짐.
+
+**검증**: 런타임 스크립트 dotnet 컴파일(UnityEngine 참조 DLL + TMP 스텁) 에러 0. 에디터 스크립트·Play 모드는 PC에서 확인 필요.
+
+**코드 리뷰 반영 (2026-12-22, 직접 플레이 전)** — 1층 플레이 경로에서 찾은 8건
+- 힘이 런 내내 쌓이던 것: 적 방에 들어갈 때와 방을 클리어할 때 `strengthStack = 0` (빈 방에서 대기로 에너지 채워 힘 카드 반복하던 것도 막힘).
+- 도감이 방 모드에서 안 열리던 것: 적 방에 들어갈 때 `MonsterLoreDatabase.MarkDiscovered`.
+- 타이틀로 돌아가면 배경 영상이 사라지던 것: `BackgroundVideo`를 씬이 열릴 때마다 다시 만듦.
+- 마우스로 누른 버튼이 선택된 채 남아 Space가 대기 + 그 버튼으로 두 번 들어가던 것: 방 화면이 LateUpdate에서 UI 선택을 비움.
+- 턴 시작 에너지 유물이 최대치에 잘려 효과 없던 것: 턴 회복을 먼저 하고 유물 에너지는 최대치를 넘을 수 있게.
+- 전투 중 Esc → 타이틀로 → 이어하기로 지는 전투를 빠져나가던 것: 전투 중에는 타이틀로 버튼 잠금, 전투 중 음식 먹을 때 저장 안 함.
+- 영웅 -N/+N 숫자와 붉은 깜빡임이 안 나오던 것: Refresh가 방이 바뀔 때만 `lastHeroHp`를 맞춤. 적 막타 숫자도 그림 지우기 전에 띄움.
+- 보스 처치로 층이 바뀐 뒤 옛 TurnSystem이 남은 턴(독·화상 등)을 처리하던 것: `TurnSystem.Detach()`로 멈춤 (체험판은 1층이라 당장 안 나오지만 2층 열 때 대비).

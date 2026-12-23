@@ -13,7 +13,7 @@ public partial class DungeonManager : MonoBehaviour
     public DungeonFloor    CurrentFloor  { get; private set; }
     public int             CurrentLayer  => currentLayer;
 
-    private const int FinalLayer = 3; // 이 계층의 보스를 잡으면 게임 승리
+    private static int FinalLayer => GameVersion.FinalLayer; // 이 계층의 보스를 잡으면 게임 승리 (얼리엑세스는 1층)
 
     private int            currentLayer = 1;
     private RoomInfo       currentRoom;   // 지금 상호작용 중인 방 (전투/휴식/상점/성소 공용)
@@ -387,7 +387,7 @@ public partial class DungeonManager : MonoBehaviour
 
         Player.ChangeHunger(food.hungerRestore);
         Debug.Log($"[DungeonManager] {food.displayName} 섭취 → 배고픔 +{food.hungerRestore} (현재 {Player.hunger}/{Player.maxHunger})");
-        SaveSystem.Save(Player, currentLayer);
+        if (Turns == null || !Turns.InCombat) SaveSystem.Save(Player, currentLayer);   // 전투 중 저장 → 이어하기로 전투를 빠져나가는 것 막기
         return true;
     }
 
@@ -435,6 +435,8 @@ public partial class DungeonManager : MonoBehaviour
     {
         CurrentState = newState;
         Debug.Log($"[DungeonManager] → {newState}");
+        // 런이 끝나면 세이브를 지운다 - 버튼을 누르지 않고 창을 닫아도 죽은 판이 이어하기로 살아나지 않게
+        if (newState == GameState.GameOver || newState == GameState.Victory) SaveSystem.Delete();
         UIManager.Instance?.ShowPanel(newState);
     }
 }

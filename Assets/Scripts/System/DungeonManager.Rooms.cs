@@ -28,6 +28,7 @@ public partial class DungeonManager
             Turns.RoundStarted -= OnRoundStarted;
             Turns.EnemyDied    -= OnEnemyDied;
             Turns.Log          -= ForwardLog;
+            Turns.Detach();   // 보스 처치 직후 층이 바뀌면 옛 TurnSystem은 남은 턴 처리를 멈춘다
         }
 
         Rooms = RoomFloorGenerator.Generate(currentLayer, roomRng, RoomTemplateLibrary.LoadDefault());
@@ -136,6 +137,9 @@ public partial class DungeonManager
     {
         if (room.HasLivingEnemies)
         {
+            Player.strengthStack = 0;   // 힘은 전투(방) 하나 동안만 - 빈 방에서 쌓아 둔 힘도 여기서 사라진다
+            foreach (RoomEnemy re in room.enemies)
+                if (re.IsAlive) MonsterLoreDatabase.MarkDiscovered(re.enemyId);   // 도감: 맞붙은 적은 설정이 열린다
             usedOnceRelics.Clear();
             HungerSystem.OnBattleStart(Player);
             ApplyRelicTrigger(RelicTrigger.OnBattleStart);
@@ -146,6 +150,7 @@ public partial class DungeonManager
     {
         currentRoom = null;
         currentNode = room;
+        Player.strengthStack = 0;
         GrantVictory(defeated, room.kind == RoomKind.Boss, room.kind == RoomKind.Elite);
     }
 

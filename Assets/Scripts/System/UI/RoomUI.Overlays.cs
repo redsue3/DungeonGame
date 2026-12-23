@@ -40,7 +40,7 @@ public partial class RoomUI
     // 매 프레임 Update에서: 창이 열려 있으면 true (이동·카드 입력은 건너뛴다)
     private bool HandleOverlayInput()
     {
-        if (Input.GetKeyDown(KeyCode.Escape) && AnyOverlayOpen) CloseOverlays();
+        if (Input.GetKeyDown(KeyCode.Escape) && AnyOverlayOpen) { CloseOverlays(); PauseMenu.ConsumeEscape(); }
         else if (Input.GetKeyDown(KeyCode.I)) Toggle(inventoryOverlay, () => inventoryUI.Open());
         else if (Input.GetKeyDown(KeyCode.Tab)) Toggle(deckOverlay, OpenDeck);
         else if (Input.GetKeyDown(KeyCode.B)) Toggle(bestiaryOverlay, () => bestiaryUI.Open());

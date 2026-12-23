@@ -169,6 +169,10 @@ public class TurnSystem {
         return TurnResult.Waited;
     }
 
+    // 층이 바뀌어 이 TurnSystem이 더 쓰이지 않으면 DungeonManager가 부른다
+    private bool detached;
+    public void Detach() => detached = true;
+
     private void EndAction() {
         TurnCount++;
         HungerSystem.OnPlayerMove(player);
@@ -213,6 +217,7 @@ public class TurnSystem {
         }
 
         CheckRoomClear(had);
+        if (detached) return;   // 보스 방 클리어로 다음 층이 만들어졌다 - 남은 턴 처리는 새 층의 몫이 아니다
 
         if (!player.IsAlive) {
             PlayerDied?.Invoke();
@@ -221,6 +226,9 @@ public class TurnSystem {
 
         // 라운드 경계: 적이 행동한 턴(전투 밖에서는 EnemyTicksPerAction 턴마다)에 방어도가 사라지고 독·화상이 진행된다.
         // 방어 카드는 다음 적 행동 한 번을 막고 사라진다 (슬더슬의 한 턴과 같은 길이).
+        // 턴마다 에너지 회복은 최대치까지만, 그 뒤 유물(RoundStarted)로 얻는 에너지는 최대치를 넘을 수 있다
+        player.currentCost = Math.Max(player.currentCost, Math.Min(player.maxCost, player.currentCost + TurnRules.EnergyPerTurn));
+
         if (enemiesActed || (!had && TurnCount % TurnRules.EnemyTicksPerAction == 0)) {
             player.OnTurnStart();
             RoundStarted?.Invoke();
@@ -230,7 +238,6 @@ public class TurnSystem {
             }
         }
 
-        player.currentCost = Math.Min(player.maxCost, player.currentCost + TurnRules.EnergyPerTurn);
         if (player.deck.GetHand().Count < player.startHandSize) {
             int drawAmt = Math.Min(TurnRules.DrawPerTurn, player.startHandSize - player.deck.GetHand().Count);
             if (drawAmt > 0) {

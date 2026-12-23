@@ -42,6 +42,26 @@ public class CharacterSelectUI : MonoBehaviour
         }
 
         SelectClass(CharacterClass.Warrior);
+        EnsureVersionLabel();
+    }
+
+    // 화면 오른쪽 아래 버전 표시 (씬을 다시 세팅하지 않아도 되게 코드로 만든다)
+    private void EnsureVersionLabel()
+    {
+        if (transform.Find("VersionLabel") != null) return;
+        var go = new GameObject("VersionLabel", typeof(RectTransform));
+        go.transform.SetParent(transform, false);
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0f);
+        rt.anchoredPosition = new Vector2(-24f, 16f);
+        rt.sizeDelta = new Vector2(600f, 40f);
+        var tmp = go.AddComponent<TextMeshProUGUI>();
+        if (classNameText != null) tmp.font = classNameText.font;
+        tmp.text = GameVersion.Label;
+        tmp.fontSize = 22;
+        tmp.color = new Color(1f, 1f, 1f, 0.6f);
+        tmp.alignment = TextAlignmentOptions.BottomRight;
+        tmp.raycastTarget = false;
     }
 
     void OnDisable()
