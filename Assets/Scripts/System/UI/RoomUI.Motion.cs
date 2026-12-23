@@ -109,8 +109,6 @@ public partial class RoomUI
             ev.stepFrom = ev.worldPos;
             ev.stepTo = ev.targetPos;
             ev.stepT = (ev.targetPos - ev.worldPos).magnitude > SnapDist ? 1f : 0f;
-            float dx = ev.stepTo.x - ev.stepFrom.x;
-            if (Mathf.Abs(dx) > 1f) ev.facing = dx > 0 ? -1 : 1;   // 적 그림은 왼쪽(영웅 쪽)을 보고 그려져 있다
         }
 
         float air = 0f;
@@ -138,7 +136,7 @@ public partial class RoomUI
         float breathe = air > 0f ? 0f : Mathf.Sin(Time.time * 2.2f + ev.phase) * 0.03f;
         RectTransform img = ev.image.rectTransform;
         img.anchoredPosition = new Vector2(0f, air * HopHeight);
-        img.localScale = new Vector3(ev.facing * (1f - air * 0.05f - breathe * 0.5f), 1f + air * 0.07f + breathe, 1f);
+        img.localScale = new Vector3((1f - air * 0.05f - breathe * 0.5f), 1f + air * 0.07f + breathe, 1f);
     }
 
     // 방이 바뀌었을 때 적도 걷지 않고 그 자리에

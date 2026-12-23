@@ -102,7 +102,6 @@ public partial class RoomUI : MonoBehaviour
         public Vector2 stepFrom, stepTo;     // 움직임 (RoomUI.Motion.cs)
         public float stepT = 1f, lungeT = 1f, hitT = 1f, phase;
         public Vector2 lungeDir;
-        public int facing = 1;
     }
 
     private class HandCardView
