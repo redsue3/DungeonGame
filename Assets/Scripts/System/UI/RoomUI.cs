@@ -45,7 +45,6 @@ public partial class RoomUI : MonoBehaviour
     private Vector2 heroTargetPos;
     private int heroFacing = 1;
     private int heroAnimFrame;
-    private float heroAnimTimer;
     private int lastHeroHp;
     private int lastPlayerBlock;
 
@@ -100,6 +99,10 @@ public partial class RoomUI : MonoBehaviour
         public int lastHp;
         public bool isBossOrElite;
         public TextMeshProUGUI letterText;   // 그림이 없는 적: 이름 첫 글자
+        public Vector2 stepFrom, stepTo;     // 움직임 (RoomUI.Motion.cs)
+        public float stepT = 1f, lungeT = 1f, hitT = 1f, phase;
+        public Vector2 lungeDir;
+        public int facing = 1;
     }
 
     private class HandCardView
@@ -230,13 +233,12 @@ public partial class RoomUI : MonoBehaviour
         entitiesContainer.anchoredPosition = Vector2.zero;
         entitiesContainer.sizeDelta = Vector2.zero;
 
-        GameObject heroObj = new GameObject("Hero", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        GameObject heroObj = new GameObject("Hero", typeof(RectTransform));
         heroObj.transform.SetParent(entitiesContainer, false);
         heroTransform = heroObj.GetComponent<RectTransform>();
-        heroImage = heroObj.GetComponent<Image>();
-        heroImage.preserveAspect = true;
         heroTransform.pivot = new Vector2(0.5f, 0f);
         heroTransform.sizeDelta = new Vector2(100, 110);
+        BuildHeroBody(heroObj);
         BuildHeroHpBar();
 
         // 6. HUD
@@ -537,39 +539,15 @@ public partial class RoomUI : MonoBehaviour
             if (fadeTimer <= 0f) fadeOverlay.gameObject.SetActive(false);
         }
 
-        // Tween hero position
-        if (Vector2.Distance(heroWorldPos, heroTargetPos) > 0.01f)
-        {
-            heroWorldPos = Vector2.MoveTowards(heroWorldPos, heroTargetPos, Vector2.Distance(heroWorldPos, heroTargetPos) / 0.12f * Time.deltaTime);
-            heroTransform.anchoredPosition = heroWorldPos;
-        }
-
-        // Hero walk animation
-        if (heroAnimTimer > 0f)
-        {
-            heroAnimTimer -= Time.deltaTime;
-            var frames = SpriteBook.Frames(dm.Player.characterClass.ToString().ToLower() + "_walk_12f");
-            if (frames != null && frames.Length > 0)
-            {
-                int fIdx = Mathf.FloorToInt((0.25f - heroAnimTimer) / 0.25f * frames.Length) % frames.Length;
-                heroImage.sprite = frames[fIdx];
-            }
-        }
-        else
-        {
-            var frames = SpriteBook.Frames(dm.Player.characterClass.ToString().ToLower() + "_walk_12f");
-            if (frames != null && frames.Length > 0) heroImage.sprite = frames[0];
-        }
+        // 영웅·적 움직임 (걸음, 숨쉬기, 공격, 흔들림): RoomUI.Motion.cs
+        AnimateHero(dm);
+        bool heroAttacked = HeroJustPlayedCard(dm);
 
         // Tween enemies & update float numbers
         foreach (var kv in enemyViews)
         {
             var ev = kv.Value;
-            if (Vector2.Distance(ev.worldPos, ev.targetPos) > 0.01f)
-            {
-                ev.worldPos = Vector2.MoveTowards(ev.worldPos, ev.targetPos, Vector2.Distance(ev.worldPos, ev.targetPos) / 0.12f * Time.deltaTime);
-                ev.rect.anchoredPosition = ev.worldPos;
-            }
+            AnimateEnemy(ev);
             if (ev.boundEnemy != null)
             {
                 int curHp = ev.boundEnemy.enemy.currentHp;
@@ -578,6 +556,7 @@ public partial class RoomUI : MonoBehaviour
                     int diff = ev.lastHp - curHp;
                     SpawnFloatingNumber(ev.worldPos + new Vector2(0, 50), $"-{diff}", new Color(0.9f, 0.2f, 0.2f));
                     FlashImageColor(ev.image, Color.red, 0.15f);
+                    OnEnemyHit(ev, heroAttacked);
                     ev.lastHp = curHp;
                 }
                 else if (curHp > ev.lastHp)
@@ -595,6 +574,7 @@ public partial class RoomUI : MonoBehaviour
             int diff = lastHeroHp - dm.Player.currentHp;
             SpawnFloatingNumber(heroWorldPos + new Vector2(0, 50), $"-{diff}", new Color(0.9f, 0.2f, 0.2f));
             FlashImageColor(heroImage, Color.red, 0.15f);
+            OnHeroHit();
             lastHeroHp = dm.Player.currentHp;
         }
         else if (dm.Player.currentHp > lastHeroHp)
@@ -1056,11 +1036,7 @@ public partial class RoomUI : MonoBehaviour
 
         // 4. Entities: Hero
         Vector2 targetHeroPos = new Vector2(180 + dm.Rooms.playerX * 120 + 60, -(216 + (dm.Rooms.playerY + 1) * 120));
-        if (roomChanged)
-        {
-            heroWorldPos = targetHeroPos;
-            heroTransform.anchoredPosition = heroWorldPos;
-        }
+        if (roomChanged) SnapHero(targetHeroPos);
         heroTargetPos = targetHeroPos;
         if (roomChanged) lastHeroHp = dm.Player.currentHp;   // 그 밖에는 Update가 차이를 보고 -N/+N을 띄운 뒤 맞춘다
         lastPlayerBlock = dm.Player.block;
@@ -1097,17 +1073,12 @@ public partial class RoomUI : MonoBehaviour
                 ev.isBossOrElite = re.enemy.isBoss || re.enemy.isElite;
                 ApplyEnemyLook(ev, re);
                 Vector2 pos = new Vector2(180 + re.x * 120 + 60, -(216 + (re.y + 1) * 120));
-                ev.worldPos = pos;
-                ev.targetPos = pos;
-                ev.rect.anchoredPosition = pos;
+                ev.phase = UnityEngine.Random.value * 6.28f;
+                SnapEnemy(ev, pos);
             }
 
             Vector2 newTargetPos = new Vector2(180 + re.x * 120 + 60, -(216 + (re.y + 1) * 120));
-            if (roomChanged)
-            {
-                ev.worldPos = newTargetPos;
-                ev.rect.anchoredPosition = newTargetPos;
-            }
+            if (roomChanged) SnapEnemy(ev, newTargetPos);
             ev.targetPos = newTargetPos;
 
             // Update badge & hp bar
@@ -1439,6 +1410,7 @@ public partial class RoomUI : MonoBehaviour
         imgRt.anchorMax = Vector2.one;
         imgRt.offsetMin = Vector2.zero;
         imgRt.offsetMax = Vector2.zero;
+        imgRt.pivot = new Vector2(0.5f, 0f);   // 숨쉬기·뛰기 크기 변화를 발밑 기준으로
         Image img = imgObj.GetComponent<Image>();
         img.preserveAspect = true;
 
