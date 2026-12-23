@@ -161,12 +161,16 @@ public static class SaveSystem
         return snaps;
     }
 
+    // 2026-12-23 전엔 광역 카드가 사거리 없이 방 전체를 때렸다: 그때 세이브의 광역 카드는 지금 카드표의 사거리를 쓴다
+    private static int RestoredRange(CardSnapshot s) =>
+        s.isAoe && CardDatabase.Exists(s.id) ? CardDatabase.Create(s.id).attackRange : s.attackRange;
+
     private static Card CardFromSnapshot(CardSnapshot s) => new Card(
         s.id, s.cardName, s.manaCost, s.cardType,
         dmg: s.damage, blk: s.block, draw: s.drawCount, heal: s.healAmount,
         str: s.strengthGain, poison: s.poisonApply, burn: s.burnApply, selfDmg: s.selfDamage, aoe: s.isAoe,
         growOnUse: s.growOnUse, buffNextAttack: s.buffNextAttack, buffNextDefense: s.buffNextDefense,
-        range: s.attackRange);
+        range: RestoredRange(s));
 
     private static string[] ExtractFoodIds(Inventory inventory)
     {

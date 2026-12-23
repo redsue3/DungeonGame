@@ -5,7 +5,8 @@ using UnityEngine;
 // 방 격자 + 단일 시간 흐름 검증 (docs/design/room-turn-combat.md)
 //   6. 방 틀: rooms.txt 가 오류 없이 읽히고, 모든 방 종류 × 층에 틀이 있는가
 //   7. 층 생성: 방 수·종류 개수·문 대칭·연결·보스 막다른 방·적 위치 (층마다 40번)
-//   8. 턴: 방 이동, 전투 중 문 잠김, 사거리 밖 카드는 턴을 안 씀, 적은 2턴에 한 번 접근, 대기 에너지, 방 클리어 이벤트
+//   8. 턴: 방 이동, 전투 중 문 잠김, 사거리 밖 카드는 턴을 안 씀(광역 포함), 적은 2턴에 한 번 접근, 대기 에너지, 방 클리어 이벤트
+//   9. 카드표: 1코스트 순수 드로우는 2장(자해 카드 빼고), 공격 카드는 사거리 1 이상
 public static partial class LogicVerify
 {
     private static void CheckRooms()
@@ -13,6 +14,23 @@ public static partial class LogicVerify
         CheckRoomTemplates();
         CheckRoomFloors();
         CheckTurnFlow();
+        CheckCardTable();
+    }
+
+    // ── 9. 카드표 (CardDatabase 위 밸런스 기준) ──
+    private static void CheckCardTable()
+    {
+        var oddDraw = new List<string>();
+        var noRange = new List<string>();
+        foreach (string id in CardDatabase.AllIds)
+        {
+            Card c = CardDatabase.Create(id);
+            bool pureDraw = c.drawCount > 0 && !c.IsOffense && c.block == 0 && c.healAmount == 0 && c.strengthGain == 0 && c.selfDamage == 0;
+            if (pureDraw && c.cost == 1 && c.drawCount != 2) oddDraw.Add($"{c.cardName} {c.drawCount}장");
+            if (c.IsOffense && c.attackRange < 1) noRange.Add(c.cardName);
+        }
+        Check(oddDraw.Count == 0, $"카드표: 1코스트 순수 드로우는 모두 2장 (어긋남: {string.Join(", ", oddDraw)})");
+        Check(noRange.Count == 0, $"카드표: 공격 카드는 모두 사거리 1 이상 (없음: {string.Join(", ", noRange)})");
     }
 
     // ── 6. 방 틀 ──
@@ -173,6 +191,18 @@ public static partial class LogicVerify
                   $"턴: 사거리 밖 카드는 쓰이지 않고 턴도 안 지남 (결과 {far})");
         }
         else Check(false, "턴: 전사 손패에 사거리 1 공격 카드가 없음 (시험 전제 깨짐)");
+
+        // 광역도 사거리가 있다: 붙어 있는 적만 때리는 회오리 베기를 멀리 있는 적에게 → OutOfRange, 턴 안 씀
+        {
+            hand.Add(CardDatabase.Create("whirlwind"));
+            player.currentCost = player.maxCost;
+            turnsBefore = ts.TurnCount;
+            bool far = TurnSystem.Chebyshev(floor.playerX, floor.playerY, slime.x, slime.y) > 1;
+            TurnResult aoe = ts.TryPlayCard(hand.Count - 1);
+            Check(far && aoe == TurnResult.OutOfRange && ts.TurnCount == turnsBefore && player.currentCost == player.maxCost,
+                  $"턴: 사거리 밖 광역 카드는 쓰이지 않음 (결과 {aoe})");
+            hand.RemoveAt(hand.Count - 1);
+        }
 
         // 적은 2턴에 한 번: 대기 1번에는 그대로, 2번째에 공격 의도면 한 칸 다가옴
         player.currentCost = 0;
