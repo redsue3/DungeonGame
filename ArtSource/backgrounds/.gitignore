@@ -1,0 +1,6 @@
+# pixelcore 작업 폴더: 엔진 복사본과 캡처는 커밋하지 않음 (new-project.mjs로 다시 만들 수 있음)
+*/engine/
+*/shots/
+*/out/
+*/.px*
+*/.t0
