@@ -53,7 +53,7 @@ export function fbm(x, y, seed = 0, oct = 3) { let v = 0, a = 0.5, f = 1; for (l
 export class Pix {
   constructor(w, h) { this.w = w; this.h = h; this.d = new Uint8ClampedArray(w * h * 4); this.mat = new Uint8Array(w * h); }
   inb(x, y) { return x >= 0 && y >= 0 && x < this.w && y < this.h; }
-  px(x, y, c, a = 255) {
+  _px(x, y, c, a = 255) {
     x |= 0; y |= 0; if (!this.inb(x, y)) return; const i = (y * this.w + x) * 4;
     if (a >= 255) { this.d[i] = c[0]; this.d[i + 1] = c[1]; this.d[i + 2] = c[2]; this.d[i + 3] = 255; return; }
     const t = a / 255, ia = this.d[i + 3] / 255, oa = t + ia * (1 - t);
@@ -81,7 +81,7 @@ export class Pix {
   }
 
   // 타원(구 모양으로 볼록). o: {rot, bulge, amb, bias, tex(질감 세기), texScale, rim, flat}
-  ellipse(cx, cy, rx, ry, rp, o = {}) {
+  _ellipse(cx, cy, rx, ry, rp, o = {}) {
     const rot = o.rot || 0, cs = Math.cos(rot), sn = Math.sin(rot); const R = Math.max(rx, ry) + 1;
     for (let y = Math.floor(cy - R); y <= cy + R; y++) for (let x = Math.floor(cx - R); x <= cx + R; x++) {
       const px = x + 0.5 - cx, py = y + 0.5 - cy; const lx = (px * cs + py * sn) / rx, ly = (-px * sn + py * cs) / ry;
@@ -92,13 +92,13 @@ export class Pix {
       let v = o.flat != null ? o.flat : this.lit(nx / m, ny / m, nz / m, o);
       if (o.tex) v += (fbm(x / (o.texScale || 4), y / (o.texScale || 4), o.seed || 3) - 0.5) * o.tex;
       if (o.rim && d2 > 0.78 && nx / m > 0.2) v += o.rim; // 뒤에서 오는 테두리 빛
-      this.px(x, y, this.shadeAt(x, y, rp, v)); this.mat[y * this.w + x] = o.mat || 1;
+      this._px(x, y, this.shadeAt(x, y, rp, v)); this.mat[y * this.w + x] = o.mat || 1;
     }
     return this;
   }
 
   // 캡슐(팔·다리·꼬리): 두 끝 반지름이 다를 수 있다
-  capsule(x0, y0, x1, y1, r0, r1, rp, o = {}) {
+  _capsule(x0, y0, x1, y1, r0, r1, rp, o = {}) {
     const minx = Math.floor(Math.min(x0 - r0, x1 - r1)) - 1, maxx = Math.ceil(Math.max(x0 + r0, x1 + r1)) + 1;
     const miny = Math.floor(Math.min(y0 - r0, y1 - r1)) - 1, maxy = Math.ceil(Math.max(y0 + r0, y1 + r1)) + 1;
     const vx = x1 - x0, vy = y1 - y0, len2 = vx * vx + vy * vy || 1;
@@ -109,13 +109,13 @@ export class Pix {
       const k = d / r, nz = Math.sqrt(Math.max(0, 1 - k * k)); const nx = (dx / (d || 1)) * k, ny = (dy / (d || 1)) * k;
       let v = o.flat != null ? o.flat : this.lit(nx, ny, nz, o);
       if (o.tex) v += (fbm(x / (o.texScale || 4), y / (o.texScale || 4), o.seed || 5) - 0.5) * o.tex;
-      this.px(x, y, this.shadeAt(x, y, rp, v)); this.mat[y * this.w + x] = o.mat || 1;
+      this._px(x, y, this.shadeAt(x, y, rp, v)); this.mat[y * this.w + x] = o.mat || 1;
     }
     return this;
   }
 
   // 다각형: 평면 면. o.v = 기본 밝기, o.grad = 세로 그라데이션 세기, o.bevel = 모서리 밝기 차이
-  poly(pts, rp, o = {}) {
+  _poly(pts, rp, o = {}) {
     let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9; for (const [x, y] of pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); }
     const inside = (px, py) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) c = !c; } return c; };
     for (let y = Math.floor(miny); y <= maxy; y++) for (let x = Math.floor(minx); x <= maxx; x++) {
@@ -124,25 +124,25 @@ export class Pix {
       if (o.gradX) v += ((x - minx) / (maxx - minx + 1) - 0.5) * -o.gradX;
       if (o.bevel) { const up = inside(x + 0.5, y - 0.5) && inside(x - 0.5, y + 0.5); const dn = inside(x + 0.5, y + 1.5) && inside(x + 1.5, y + 0.5); if (!up) v += o.bevel; else if (!dn) v -= o.bevel; }
       if (o.tex) v += (fbm(x / (o.texScale || 4), y / (o.texScale || 4), o.seed || 7) - 0.5) * o.tex;
-      this.px(x, y, this.shadeAt(x, y, rp, v)); this.mat[y * this.w + x] = o.mat || 1;
+      this._px(x, y, this.shadeAt(x, y, rp, v)); this.mat[y * this.w + x] = o.mat || 1;
     }
     return this;
   }
   rect(x, y, w, h, rp, o = {}) { return this.poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], rp, o); }
-  fill(x, y, w, h, c, a = 255) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.px(i, j, c, a); return this; }
-  line(x0, y0, x1, y1, c, a = 255) {
+  _fill(x, y, w, h, c, a = 255) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this._px(i, j, c, a); return this; }
+  _line(x0, y0, x1, y1, c, a = 255) {
     x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
     const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let err = dx + dy;
-    while (true) { this.px(x0, y0, c, a); if (x0 === x1 && y0 === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
+    while (true) { this._px(x0, y0, c, a); if (x0 === x1 && y0 === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
     return this;
   }
   // 빛나는 점(마법, 눈, 횃불): 가산 혼합에 가까운 부드러운 원
-  glow(cx, cy, r, c, a = 0.8) {
+  _glow(cx, cy, r, c, a = 0.8) {
     for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
       const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / r; if (d > 1) continue;
       let k = (1 - d) * (1 - d) * a; k = Math.round(k * 4) / 4; if (k <= 0) continue; // 단계로 끊어 픽셀아트답게
-      const cur = this.get(x, y); if (!cur) { this.px(x, y, c, k * 200); continue; }
-      this.px(x, y, mix(cur, c, k).map(v => Math.min(255, v)), 255);
+      const cur = this.get(x, y); if (!cur) { this._px(x, y, c, k * 200); continue; }
+      this._px(x, y, mix(cur, c, k).map(v => Math.min(255, v)), 255);
     }
     return this;
   }
@@ -155,18 +155,36 @@ export class Pix {
       if (!nb) continue; if (skipBottom && nb[1] === -1 && y === h - 1) continue;
       const i = ((y + nb[1]) * w + x + nb[0]) * 4;
       const c = col || [src[i] * 0.22, src[i + 1] * 0.2, src[i + 2] * 0.28 + 8].map(Math.round);
-      this.px(x, y, c);
+      this._px(x, y, c);
     }
     if (inner) { // 안쪽 아래 가장자리를 살짝 어둡게 (덩어리감)
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        if (A(x, y) < 100 || A(x, y + 1) > 0) continue; const c = this.get(x, y); if (c) this.px(x, y, mix(c, [10, 8, 20], 0.35));
+        if (A(x, y) < 100 || A(x, y + 1) > 0) continue; const c = this.get(x, y); if (c) this._px(x, y, mix(c, [10, 8, 20], 0.35));
       }
     }
     return this;
   }
   // 가로 뒤집기·복사
   clone() { const p = new Pix(this.w, this.h); p.d.set(this.d); p.mat.set(this.mat); return p; }
-  draw(src, ox, oy) { for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) { const c = src.get(x, y); if (c) this.px(x + ox, y + oy, c, c[3]); } return this; }
+  draw(src, ox, oy) { for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) { const c = src.get(x, y); if (c) this._px(x + ox, y + oy, c, c[3]); } return this; }
+
+  // ── 해상도 배수(k): 그림 코드는 논리 좌표로 그리고, 실제 픽셀은 k배 촘촘하게 찍힌다 ──
+  get lw() { return this.w / (this.k || 1); }
+  get lh() { return this.h / (this.k || 1); }
+  _so(o) { const k = this.k; return { ...o, clip: o.clip ? (x, y) => o.clip((x + 0.5) / k, (y + 0.5) / k) : undefined, texScale: (o.texScale || 4) * k }; }
+  px(x, y, c, a = 255) { const k = this.k || 1; if (k === 1) return this._px(x, y, c, a); const x0 = Math.floor(x) * k, y0 = Math.floor(y) * k; for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) this._px(x0 + i, y0 + j, c, a); }
+  // 논리 좌표에 실제 픽셀 하나 (얼굴처럼 고운 디테일용)
+  dot(x, y, c, a = 255) { const k = this.k || 1; this._px(Math.floor(x * k), Math.floor(y * k), c, a); return this; }
+  // 논리 좌표 (x,y)에서 시작해 실제 픽셀 w×h 칸
+  dfill(x, y, w, h, c, a = 255) { const k = this.k || 1; const x0 = Math.floor(x * k), y0 = Math.floor(y * k); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this._px(x0 + i, y0 + j, c, a); return this; }
+  ellipse(cx, cy, rx, ry, rp, o = {}) { const k = this.k || 1; return k === 1 ? this._ellipse(cx, cy, rx, ry, rp, o) : this._ellipse(cx * k, cy * k, rx * k, ry * k, rp, this._so(o)); }
+  capsule(x0, y0, x1, y1, r0, r1, rp, o = {}) { const k = this.k || 1; return k === 1 ? this._capsule(x0, y0, x1, y1, r0, r1, rp, o) : this._capsule(x0 * k, y0 * k, x1 * k, y1 * k, r0 * k, r1 * k, rp, this._so(o)); }
+  poly(pts, rp, o = {}) { const k = this.k || 1; return k === 1 ? this._poly(pts, rp, o) : this._poly(pts.map(([x, y]) => [x * k, y * k]), rp, this._so(o)); }
+  fill(x, y, w, h, c, a = 255) { const k = this.k || 1; if (k === 1) return this._fill(x, y, w, h, c, a); return this._fill(Math.round(x * k), Math.round(y * k), Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), c, a); }
+  line(x0, y0, x1, y1, c, a = 255) { const k = this.k || 1; if (k === 1) return this._line(x0, y0, x1, y1, c, a); const s = this; const save = this._px; this._px = function (x, y, cc, aa) { for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) save.call(s, x + i, y + j, cc, aa); }; this._line(x0 * k, y0 * k, x1 * k, y1 * k, c, a); this._px = save; return this; }
+  // 고운 선: 실제 픽셀 1칸 두께
+  thin(x0, y0, x1, y1, c, a = 255) { const k = this.k || 1; return this._line(x0 * k, y0 * k, x1 * k, y1 * k, c, a); }
+  glow(cx, cy, r, c, a = 0.8) { const k = this.k || 1; return this._glow(cx * k, cy * k, r * k, c, a); }
   // 캔버스로 굽기
   toCanvas() {
     const c = document.createElement('canvas'); c.width = this.w; c.height = this.h;

@@ -264,7 +264,7 @@ export class Game {
     c.active = true; c.calm = 0; c.moveStreak = 0;
     if (this.hasRelic('war_drum')) c.charge = Math.min(this.chargeCap, c.charge + 1);
     let drew = 0; while (c.hand.length < this.handSize && this.drawCard()) drew++;
-    this.say(byPlayer ? `먼저 쳤다! 전투 시작 — 손패를 채운다 (+${drew}장)` : `들켰다! 전투 시작 — 손패를 채운다 (+${drew}장)`, byPlayer ? 'good' : 'bad');
+    this.say(byPlayer ? `먼저 쳤다! 전투 시작${drew ? ` — 손패를 채운다 (+${drew}장)` : ""}` : `들켰다! 전투 시작${drew ? ` — 손패를 채운다 (+${drew}장)` : ""}`, byPlayer ? 'good' : 'bad');
     this.events.push({ type: 'combat', on: true });
   }
   // 전투 끝: 손패와 더미는 그대로 남는다. 소멸한 카드만 버린 더미로 돌아온다.

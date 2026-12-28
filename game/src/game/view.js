@@ -35,9 +35,9 @@ export class WorldView {
       switch (ev.type) {
         case 'move': { const v = this.V(ev.ent); v.q.push({ x: ev.tx * S, y: ev.ty * S, dur: ev.dash ? 0.06 : ev.knock ? 0.08 : 0.11, delay, hop: !ev.knock && !ev.dash }); if (ev.tx !== ev.fx) v.facing = Math.sign(ev.tx - ev.fx); if (isPlayer) sfx?.('step'); break; }
         case 'blink': { const v = this.V(ev.ent); v.q = []; this.puff(ev.fx, ev.fy, [180, 140, 255], 14); v.x = ev.tx * S; v.y = ev.ty * S; this.puff(ev.tx, ev.ty, [180, 140, 255], 14); sfx?.('blink'); break; }
-        case 'attack': { const v = this.V(ev.ent); v.lunge = { dx: Math.sign(ev.tx - ev.ent.x), dy: Math.sign(ev.ty - ev.ent.y), t: -(v.q.length * 0.1) - delay, dur: 0.18 }; if (ev.tx !== ev.ent.x) v.facing = Math.sign(ev.tx - ev.ent.x); sfx?.(isPlayer ? 'swing' : 'enemyHit'); break; }
+        case 'attack': { const v = this.V(ev.ent); v.lunge = { dx: Math.sign(ev.tx - ev.ent.x), dy: Math.sign(ev.ty - ev.ent.y), t: -(v.q.length * 0.1) - delay, dur: 0.28 }; if (ev.tx !== ev.ent.x) v.facing = Math.sign(ev.tx - ev.ent.x); sfx?.(isPlayer ? 'swing' : 'enemyHit'); break; }
         case 'dmg': { if (ev.n > 0 || ev.blocked > 0) { this.num(ev.x, ev.y, ev.n > 0 ? `-${ev.n}` : `막음 ${ev.blocked}`, ev.kind === 'poison' ? '#7be05a' : ev.kind === 'burn' ? '#ff9a3c' : ev.ent?.kind === 'player' ? '#ff5a5a' : (ev.crit ? '#ffe066' : '#ffffff'), ev.crit ? 1.5 : 1); }
-          if (ev.ent) { const v = this.V(ev.ent); v.hurt = 0.22; } if (ev.n > 0 && !ev.kind) this.sparks(ev.x, ev.y, ev.ent?.kind === 'player' ? [255, 60, 60] : [255, 230, 200], 8);
+          if (ev.ent) { const v = this.V(ev.ent); v.hurt = 0.3; } if (ev.n > 0 && !ev.kind) this.sparks(ev.x, ev.y, ev.ent?.kind === 'player' ? [255, 60, 60] : [255, 230, 200], 8);
           if (ev.ent?.kind === 'player' && ev.n > 0) { this.shake = Math.max(this.shake, Math.min(10, 2 + ev.n * 0.5)); sfx?.('hurt'); } else if (ev.n > 0) sfx?.('hit'); break; }
         case 'heal': this.num(ev.x, ev.y, `+${ev.n}`, '#7dff9a'); this.puff(ev.x, ev.y, [120, 255, 160], 10); sfx?.('heal'); break;
         case 'block': this.num(ev.x, ev.y, `방어 +${ev.n}`, '#8ec8ff', 0.9); sfx?.('block'); break;
@@ -187,10 +187,10 @@ export class WorldView {
     if (e.kind === 'enemy' && e.ai.state === 'disguised') { ctx.drawImage(PropArt.chest(false), v.x, v.y); return; }
     if (e.kind === 'enemy' && e.ai.hidden && e.ai.state !== 'hunt') return;
     const art = creatureFrames(e.type); const size = art.size;
-    let frame = 'idle' + (Math.floor((this.time + v.phase) / 0.55) % 2);
-    if (v.q.length || (v.hop && v.hop > 0)) frame = 'walk' + (Math.floor(v.walkT / 0.07) % 4);
-    if (v.lunge && v.lunge.t > 0) frame = v.lunge.t < v.lunge.dur * 0.4 ? 'atk0' : 'atk1';
-    if (v.hurt > 0.08) frame = 'hurt';
+    let frame = 'idle' + (Math.floor((this.time + v.phase) / 0.24) % 4);
+    if (v.q.length || (v.hop && v.hop > 0)) frame = 'walk' + (Math.floor(v.walkT / 0.042) % 8);
+    if (v.lunge && v.lunge.t > 0) frame = 'atk' + Math.min(3, Math.floor(v.lunge.t / v.lunge.dur * 4));
+    if (v.hurt > 0.04) frame = v.hurt > 0.14 ? 'hurt0' : 'hurt1';
     let ox = 0, oy = 0; if (v.lunge && v.lunge.t > 0) { const k = Math.sin((v.lunge.t / v.lunge.dur) * Math.PI); ox = v.lunge.dx * k * 14; oy = v.lunge.dy * k * 10; }
     if (v.hurt > 0) ox += Math.sin(v.hurt * 90) * 3;
     const hop = (v.hop || 0) * 9; const fly = e.def?.flying ? Math.sin(this.time * 4 + v.phase) * 4 - 8 : 0;
@@ -203,8 +203,11 @@ export class WorldView {
     if (v.dead > 0) ctx.globalAlpha = Math.max(0, 1 - v.dead * 2.2);
     if (e.ai?.state === 'bones') { ctx.drawImage(PropArt.bones(), v.x, v.y); ctx.restore(); return; }
     const sy = by - size - hop + fly + 6;
-    if ((v.facing || e.facing || 1) < 0) { ctx.translate(bx, 0); ctx.scale(-1, 1); ctx.drawImage(art.frames[frame], -size / 2, sy); }
-    else ctx.drawImage(art.frames[frame], bx - size / 2, sy);
+    // 2배 해상도 그림: 화면에서 1:1보다 작게 그려질 때만 부드럽게 줄인다
+    const sc = ctx.getTransform().a; ctx.imageSmoothingEnabled = sc < (art.res || 1) * 0.99; ctx.imageSmoothingQuality = 'high';
+    if ((v.facing || e.facing || 1) < 0) { ctx.translate(bx, 0); ctx.scale(-1, 1); ctx.drawImage(art.frames[frame], -size / 2, sy, size, size); }
+    else ctx.drawImage(art.frames[frame], bx - size / 2, sy, size, size);
+    ctx.imageSmoothingEnabled = false;
     ctx.restore();
     if (e.block > 0 && e.alive) { const pul = 0.5 + Math.sin(this.time * 4) * 0.12; ctx.save(); ctx.globalCompositeOperation = 'lighter'; const gr = ctx.createRadialGradient(bx, by - size * 0.4, size * 0.15, bx, by - size * 0.4, size * 0.44); gr.addColorStop(0, 'rgba(90,160,255,0)'); gr.addColorStop(0.8, `rgba(110,180,255,${0.18 * pul})`); gr.addColorStop(1, `rgba(170,220,255,${0.5 * pul})`); ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(bx, by - size * 0.4, size * 0.34, size * 0.46, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
     void g;
