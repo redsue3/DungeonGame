@@ -41,7 +41,8 @@ export class WorldView {
           if (ev.ent?.kind === 'player' && ev.n > 0) { this.shake = Math.max(this.shake, Math.min(10, 2 + ev.n * 0.5)); sfx?.('hurt'); } else if (ev.n > 0) sfx?.('hit'); break; }
         case 'heal': this.num(ev.x, ev.y, `+${ev.n}`, '#7dff9a'); this.puff(ev.x, ev.y, [120, 255, 160], 10); sfx?.('heal'); break;
         case 'block': this.num(ev.x, ev.y, `방어 +${ev.n}`, '#8ec8ff', 0.9); sfx?.('block'); break;
-        case 'status': this.num(ev.x, ev.y, { poison: '독', burn: '화상', root: '속박', stun: '기절' }[ev.k] ? `${{ poison: '독', burn: '화상', root: '속박', stun: '기절' }[ev.k]} ${ev.n}` : '', '#d0a0ff', 0.85); break;
+        case 'status': { const nm = { poison: '독', burn: '화상', root: '속박', stun: '기절', mark: '표식', frozen: '빙결', str: '힘 +', weak: '약화', vuln: '취약' }[ev.k]; if (nm) this.num(ev.x, ev.y, `${nm}${ev.k === 'str' ? '' : ' '}${ev.n}`, ev.k === 'frozen' ? '#9ad8ff' : ev.k === 'mark' ? '#ff7a7a' : '#d0a0ff', 0.85); break; }
+        case 'trap': this.num(ev.x, ev.y, '덫', '#e8c070', 0.8); break;
         case 'death': { const v = this.V(ev.ent); v.dead = 0.001; this.sparks(ev.ent.x, ev.ent.y, [200, 60, 60], 18); if (ev.ent.rare || ev.ent.boss) { this.shake = 12; this.puff(ev.ent.x, ev.ent.y, [255, 220, 120], 40); } sfx?.('die'); break; }
         case 'vanish': { const v = this.V(ev.ent); v.dead = 0.001; this.puff(ev.ent.x, ev.ent.y, [120, 120, 140], 16); break; }
         case 'proj': this.fx.push({ kind: 'proj', fx: ev.fx, fy: ev.fy, tx: ev.tx, ty: ev.ty, sub: ev.kind, t: 0, dur: 0.18 + Math.hypot(ev.tx - ev.fx, ev.ty - ev.fy) * 0.03, block: ev.fx === this.g.player.x && ev.fy === this.g.player.y }); sfx?.(ev.kind === 'fire' ? 'fire' : 'throw'); break;
@@ -172,7 +173,19 @@ export class WorldView {
   }
 
   drawOverlays(ctx, ui) {
-    const g = this.g; const pulse = 0.5 + Math.sin(this.time * 8) * 0.25;
+    const g = this.g; const pulse = 0.5 + Math.sin(this.time * 8) * 0.25; const W0 = g.level.W;
+    // 성역: 금빛 바닥, 남은 턴이 적을수록 옅다
+    if (g.holy) for (let i = 0; i < g.holy.length; i++) { const t = g.holy[i]; if (!t || !g.seen[i]) continue; const x = i % W0, y = (i / W0) | 0; const a = Math.min(1, t / 3);
+      ctx.fillStyle = `rgba(255,224,120,${0.16 + 0.12 * a + pulse * 0.06})`; ctx.fillRect(x * S + 1, y * S + 1, S - 2, S - 2); ctx.strokeStyle = `rgba(255,240,180,${0.35 + 0.3 * a})`; ctx.lineWidth = 1.5; ctx.strokeRect(x * S + 4, y * S + 4, S - 8, S - 8);
+      const sp = ((this.time * 1.7 + i * 0.37) % 1); ctx.fillStyle = `rgba(255,250,210,${(1 - sp) * 0.8})`; ctx.fillRect(x * S + 10 + (i * 13) % (S - 20), y * S + S - 10 - sp * (S - 16), 3, 3); }
+    // 덫: 내가 놓은 것이라 늘 보인다
+    if (g.traps) for (const [i, t] of g.traps) { const x = i % W0, y = (i / W0) | 0; const cx = x * S + S / 2, cy = y * S + S / 2;
+      ctx.fillStyle = 'rgba(40,30,20,0.75)'; ctx.beginPath(); ctx.ellipse(cx, cy + 4, S * 0.3, S * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = t.poison ? '#8ae06a' : '#d8c0a0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(cx, cy + 4, S * 0.3, S * 0.2, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = t.poison ? '#a8f080' : '#e8e0d0'; for (let k = 0; k < 5; k++) { const ax = cx - S * 0.2 + k * S * 0.1; ctx.beginPath(); ctx.moveTo(ax - 3, cy + 6); ctx.lineTo(ax, cy - 4 - (k % 2) * 3); ctx.lineTo(ax + 3, cy + 6); ctx.fill(); }
+      if (t.aoe) { ctx.strokeStyle = `rgba(140,230,100,${0.25 + pulse * 0.2})`; ctx.setLineDash([4, 4]); ctx.strokeRect((x - t.aoe) * S + 2, (y - t.aoe) * S + 2, S * (2 * t.aoe + 1) - 4, S * (2 * t.aoe + 1) - 4); ctx.setLineDash([]); } }
+    // 얼어 있는 적: 푸른 얼음 칸
+    for (const e of g.enemies) if (e.alive && e.status.frozen > 0 && g.isVisible(e.x, e.y)) { ctx.fillStyle = `rgba(150,210,255,${0.3 + pulse * 0.1})`; ctx.fillRect(e.x * S + 2, e.y * S + 2, S - 4, S - 4); ctx.strokeStyle = 'rgba(220,245,255,0.9)'; ctx.lineWidth = 2; ctx.strokeRect(e.x * S + 3, e.y * S + 3, S - 6, S - 6); }
     for (const e of g.enemies) if (e.alive && e.ai.windup && (g.isVisible(e.x, e.y) || e.boss)) for (const [x, y] of e.ai.windup.cells) {
       if (!g.seen[y * g.level.W + x]) continue; ctx.fillStyle = `rgba(255,40,40,${0.28 + pulse * 0.3})`; ctx.fillRect(x * S + 2, y * S + 2, S - 4, S - 4);
       ctx.strokeStyle = `rgba(255,120,100,${0.6 + pulse * 0.3})`; ctx.lineWidth = 2; ctx.strokeRect(x * S + 3, y * S + 3, S - 6, S - 6);
@@ -291,9 +304,13 @@ export class WorldView {
       const [sx, sy] = [(v.x + S / 2 - this.cam.x) * z + W / 2, (v.y + S - size - 4 - this.cam.y) * z + H / 2];
       // 체력바
       if (e.hp < e.maxHp || e.ai.state === 'hunt' || e.rare) { const bw = Math.max(40, size * 0.6) * z; ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(sx - bw / 2 - 1, sy - 1, bw + 2, 7); ctx.fillStyle = e.rare ? '#ffcf4a' : '#e04848'; ctx.fillRect(sx - bw / 2, sy, bw * Math.max(0, e.hp / e.maxHp), 5); } if (e.block > 0 && e.alive) { const bw = Math.max(40, size * 0.6) * z; shieldBadge(ctx, sx - bw / 2 - 22, sy - 8, 20, e.block); }
+      // 상태 칩 (독·화상·표식·빙결·속박·약화)
+      { const chips = []; const st = e.status; if (st.mark > 0) chips.push(['표', '#ff6a6a']); if (st.frozen > 0) chips.push([`빙${st.frozen}`, '#9ad8ff']); if (st.poison > 0) chips.push([`독${st.poison}`, '#8ae06a']); if (st.burn > 0) chips.push([`화${st.burn}`, '#ff9a3c']); if (st.root > 0) chips.push([`묶${st.root}`, '#c8a0ff']); if (st.weak > 0) chips.push([`약${st.weak}`, '#a0a0c0']); if (st.vuln > 0) chips.push([`취${st.vuln}`, '#ffb0d0']);
+        if (chips.length) { ctx.font = 'bold 11px "Malgun Gothic", sans-serif'; const ws = chips.map(([t]) => ctx.measureText(t).width + 8); let cx = sx - (ws.reduce((a, b) => a + b, 0) + (chips.length - 1) * 2) / 2; const cy = sy + 8;
+          chips.forEach(([t, col], k) => { ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(cx, cy, ws[k], 15); ctx.fillStyle = col; ctx.textAlign = 'left'; ctx.fillText(t, cx + 4, cy + 12); cx += ws[k] + 2; }); ctx.textAlign = 'center'; } }
       // 의도
       if (e.intent?.icon) { const ic = IconArt(e.intent.icon); const iy = sy - 30; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, sx - 16, iy, 32, 32); if (e.intent.dmg) { ctx.font = 'bold 15px "Malgun Gothic", sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; const t = `${e.intent.dmg[0]}-${e.intent.dmg[1]}`; ctx.strokeText(t, sx + 30, iy + 22); ctx.fillStyle = e.intent.danger ? '#ff6a5a' : '#ffe6c0'; ctx.fillText(t, sx + 30, iy + 22); } }
-      if (e.rare || e.boss) { ctx.font = 'bold 14px "Malgun Gothic", sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(e.def.name, sx, sy + 22); ctx.fillStyle = e.boss ? '#ff8a7a' : '#ffd86a'; ctx.fillText(e.def.name, sx, sy + 22); }
+      if (e.rare || e.boss) { ctx.font = 'bold 14px "Malgun Gothic", sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(e.def.name, sx, sy + 38); ctx.fillStyle = e.boss ? '#ff8a7a' : '#ffd86a'; ctx.fillText(e.def.name, sx, sy + 38); }
     }
     for (const a of this.alerts) { const v = this.V(a.ent); const [sx, sy] = [(v.x + S / 2 - this.cam.x) * z + W / 2, (v.y - 30 - this.cam.y) * z + H / 2 - a.t * 20]; ctx.font = 'bold 30px "Malgun Gothic", sans-serif'; ctx.fillStyle = `rgba(255,220,60,${1 - a.t})`; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 4; ctx.strokeText('!', sx, sy); ctx.fillText('!', sx, sy); }
     for (const n of this.nums) { const [sx, sy] = [(n.x - this.cam.x) * z + W / 2, (n.y - this.cam.y) * z + H / 2]; const a = Math.min(1, 2.2 - n.t * 2); ctx.font = `bold ${Math.round(20 * n.scale)}px "Malgun Gothic", sans-serif`; ctx.lineWidth = 4; ctx.strokeStyle = `rgba(0,0,0,${a})`; ctx.strokeText(n.text, sx, sy); ctx.fillStyle = n.color; ctx.globalAlpha = a; ctx.fillText(n.text, sx, sy); ctx.globalAlpha = 1; }

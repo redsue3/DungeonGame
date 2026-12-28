@@ -121,7 +121,8 @@ function tryBuild(r, tier, floorInTier, isBoss, opts) {
     edges.push([mid, loop[1 + r.int(0, upper - 1)]]); edges.push([mid, loop[upper + 2 + r.int(0, Math.max(0, lower - 1))] || loop[loop.length - 1]]);
   }
   // 가지 방: 보물, 제단, 희귀 몹 굴, 그냥 막다른 방
-  const branchTypes = isBoss ? ['shrine'] : ['treasure', 'shrine', ...(r.chance(0.5) ? ['normal'] : []), ...(r.chance(0.35) ? ['treasure'] : [])];
+  // 제단(유물방)은 보스층에만 꼭 있고, 다른 층은 35% 확률 → 계층마다 1~2개
+  const branchTypes = isBoss ? ['shrine'] : ['treasure', ...(r.chance(0.35) ? ['shrine'] : []), ...(r.chance(0.5) ? ['normal'] : []), ...(r.chance(0.35) ? ['treasure'] : [])];
   for (const bt of branchTypes) {
     const host = r.pick(loop.filter(x => x !== exit && x !== entrance));
     const br = makeRoom(r, bt, bt === 'treasure' ? { w: r.int(4, 6), h: r.int(4, 5), shape: r.pick(['rect', 'octagon', 'ellipse']) } : bt === 'shrine' ? { w: r.int(5, 7), h: r.int(5, 7), shape: r.pick(['octagon', 'cross', 'ellipse', 'diamond']) } : {});
