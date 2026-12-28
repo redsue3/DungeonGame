@@ -73,11 +73,11 @@ export const CARDS = {
   r_vanish:   { name: '잠적', cost: 1, type: 'skill', rarity: 'uncommon', cls: 'rogue', arch: 'assassin', target: 'tile', range: 6, fx: { blink: 6, block: 6 } },
   r_ricochet: { name: '도탄 단검', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'rogue', arch: 'assassin', target: 'enemy', range: 6, fx: { dmg: 6, chain: 2 } },
   // 맹독
-  r_venom:    { name: '독 바르기', cost: 1, type: 'skill', rarity: 'uncommon', cls: 'rogue', arch: 'poison', target: 'self', fx: { venom: 3 } },
-  r_needle:   { name: '독침', cost: 0, type: 'atk', rarity: 'uncommon', cls: 'rogue', arch: 'poison', target: 'enemy', range: 5, fx: { dmg: 1, poison: 2 } },
-  r_toxic:    { name: '맹독 구름', cost: 2, type: 'atk', rarity: 'uncommon', cls: 'rogue', arch: 'poison', target: 'tile', range: 5, fx: { aoe: 1, dmg: 2, poison: 4 } },
+  r_venom:    { name: '독 바르기', cost: 1, type: 'skill', rarity: 'uncommon', cls: 'rogue', arch: 'poison', target: 'self', fx: { venom: 2 } },
+  r_needle:   { name: '독침', cost: 0, type: 'atk', rarity: 'uncommon', cls: 'rogue', arch: 'poison', target: 'enemy', range: 4, fx: { dmg: 1, poison: 1 } },
+  r_toxic:    { name: '맹독 구름', cost: 2, type: 'atk', rarity: 'uncommon', cls: 'rogue', arch: 'poison', target: 'tile', range: 5, fx: { aoe: 1, dmg: 1, poison: 3 } },
   r_plague:   { name: '전염', cost: 2, type: 'skill', rarity: 'uncommon', cls: 'rogue', arch: 'poison', target: 'self', exhaust: true, fx: { plague: 1 } },
-  r_rupture:  { name: '독 터뜨리기', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'rogue', arch: 'poison', target: 'enemy', range: 5, fx: { dmg: 0, poisonBurst: 1.5 } },
+  r_rupture:  { name: '독 터뜨리기', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'rogue', arch: 'poison', target: 'enemy', range: 5, fx: { dmg: 0, poisonBurst: 1 } },
   // 덫꾼
   r_spike:    { name: '가시 덫', cost: 1, type: 'skill', rarity: 'uncommon', cls: 'rogue', arch: 'trap', target: 'tile', range: 4, fx: { trap: { dmg: 15, root: 2 } } },
   r_gas:      { name: '독가스 덫', cost: 1, type: 'skill', rarity: 'uncommon', cls: 'rogue', arch: 'trap', target: 'tile', range: 4, fx: { trap: { dmg: 2, poison: 6, aoe: 1 } } },
@@ -123,10 +123,10 @@ export const CARDS = {
   p_shield:   { name: '방패 들기', cost: 1, type: 'def', rarity: 'start', cls: 'paladin', target: 'self', fx: { block: 7 } },
   p_consecrate:{ name: '축성', cost: 1, type: 'atk', rarity: 'start', cls: 'paladin', target: 'self', fx: { aoe: 1, dmg: 4, holy: 1, sanctify: { r: 1, t: 3 } } },
   // 성역: 바닥
-  p_sanctum:  { name: '성역 확장', cost: 2, type: 'def', rarity: 'uncommon', cls: 'paladin', arch: 'sanct', target: 'self', fx: { sanctify: { r: 2, t: 4 }, block: 6 } },
-  p_pillar:   { name: '빛기둥', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'paladin', arch: 'sanct', target: 'tile', range: 5, fx: { aoe: 1, dmg: 4, holy: 1, sanctify: { r: 1, t: 3 } } },
-  p_holyland: { name: '성지', cost: 1, type: 'skill', rarity: 'uncommon', cls: 'paladin', arch: 'sanct', target: 'self', exhaust: true, fx: { sanctPow: 2 } },
-  p_hammer:   { name: '정의의 망치', cost: 2, type: 'atk', rarity: 'uncommon', cls: 'paladin', arch: 'sanct', target: 'tile', range: 5, fx: { aoe: 1, dmg: 9, holy: 1, stun: 1 } },
+  p_sanctum:  { name: '성역 확장', cost: 2, type: 'def', rarity: 'uncommon', cls: 'paladin', arch: 'sanct', target: 'self', fx: { sanctify: { r: 2, t: 3 }, block: 4 } },
+  p_pillar:   { name: '빛기둥', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'paladin', arch: 'sanct', target: 'tile', range: 5, fx: { aoe: 1, dmg: 4, holy: 1, sanctify: { r: 1, t: 2 } } },
+  p_holyland: { name: '성지', cost: 1, type: 'skill', rarity: 'uncommon', cls: 'paladin', arch: 'sanct', target: 'self', exhaust: true, fx: { sanctPow: 1 } },
+  p_hammer:   { name: '정의의 망치', cost: 2, type: 'atk', rarity: 'uncommon', cls: 'paladin', arch: 'sanct', target: 'tile', range: 5, fx: { aoe: 1, dmg: 7, holy: 1, stun: 1 } },
   p_beckon:   { name: '인도', cost: 1, type: 'skill', rarity: 'uncommon', cls: 'paladin', arch: 'sanct', target: 'enemy', range: 5, fx: { pull: 4, block: 4 } },
   // 빛의 순환: 회복 → 신앙 → 심판
   p_heal:     { name: '신성한 치유', cost: 1, type: 'skill', rarity: 'uncommon', cls: 'paladin', arch: 'light', target: 'self', fx: { heal: 7 } },
@@ -135,11 +135,11 @@ export const CARDS = {
   p_judgement:{ name: '심판', cost: 2, type: 'atk', rarity: 'uncommon', cls: 'paladin', arch: 'light', target: 'enemy', range: 5, fx: { dmg: 8, holy: 1, faithDmg: 1 } },
   p_radiance: { name: '광휘', cost: 2, type: 'atk', rarity: 'uncommon', cls: 'paladin', arch: 'light', target: 'self', fx: { aoe: 3, dmg: 5, holy: 1, heal: 4 } },
   // 응징: 가시, 약화
-  p_aegis:    { name: '수호의 맹세', cost: 1, type: 'def', rarity: 'uncommon', cls: 'paladin', arch: 'retri', target: 'self', fx: { block: 7, thorns: 2 } },
-  p_smite:    { name: '응징', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'paladin', arch: 'retri', target: 'enemy', range: 4, fx: { dmg: 7, holy: 1, weak: 1 } },
-  p_retribution:{ name: '보복', cost: 2, type: 'skill', rarity: 'uncommon', cls: 'paladin', arch: 'retri', target: 'self', exhaust: true, fx: { retri: 1, thorns: 2 } },
-  p_penance:  { name: '참회', cost: 1, type: 'def', rarity: 'uncommon', cls: 'paladin', arch: 'retri', target: 'self', fx: { weakAll: 1, block: 6 } },
-  p_vow:      { name: '맹세', cost: 0, type: 'skill', rarity: 'uncommon', cls: 'paladin', arch: 'retri', target: 'self', exhaust: true, fx: { str: 2, charge: 1 } },
+  p_aegis:    { name: '수호의 맹세', cost: 1, type: 'def', rarity: 'uncommon', cls: 'paladin', arch: 'retri', target: 'self', fx: { block: 5, thorns: 2 } },
+  p_smite:    { name: '응징', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'paladin', arch: 'retri', target: 'enemy', range: 4, fx: { dmg: 6, holy: 1, weak: 1 } },
+  p_retribution:{ name: '보복', cost: 2, type: 'skill', rarity: 'uncommon', cls: 'paladin', arch: 'retri', target: 'self', exhaust: true, fx: { retri: 1, thorns: 1 } },
+  p_penance:  { name: '참회', cost: 1, type: 'def', rarity: 'uncommon', cls: 'paladin', arch: 'retri', target: 'self', fx: { weakAll: 1, block: 5 } },
+  p_vow:      { name: '맹세', cost: 0, type: 'skill', rarity: 'uncommon', cls: 'paladin', arch: 'retri', target: 'self', exhaust: true, fx: { str: 1, charge: 1 } },
 
   // ── 공용 (어느 직업이나, 모든 계층) ──
   c_quick:    { name: '빠른 베기', cost: 0, type: 'atk', rarity: 'common', target: 'enemy', range: 1, fx: { dmg: 4 } },
