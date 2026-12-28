@@ -188,6 +188,11 @@ export class App {
     let sx = 100; for (const [k, ic] of [['poison', 'poison'], ['burn', 'burn'], ['root', 'root'], ['stun', 'stun'], ['str', 'str']]) { const v = p.status[k]; if (v > 0) { ctx.drawImage(IconArt(ic), sx, 92, 20, 20); ctx.fillStyle = '#fff'; ctx.font = `bold 12px ${FONT}`; ctx.fillText(v, sx + 21, 108); sx += 44; } }
     if (p.status.thorns?.t > 0) { ctx.drawImage(IconArt('thorns'), sx, 92, 20, 20); ctx.fillText(p.status.thorns.v, sx + 21, 108); sx += 44; }
     if (p.status.empower > 0) { ctx.fillStyle = '#ffcc66'; ctx.fillText(`다음 공격 +${p.status.empower}`, sx, 108); }
+    // 직업 자원(반동·신앙)과 지속 효과: 글자 칩. 마우스를 올리면 설명
+    { let cx = 14; const cy = 152 + (g.run.relics.length ? 0 : -28); ctx.font = `bold 12px ${FONT}`;
+      for (const [k, name, col, tip] of PLAYER_CHIPS) { const v = p.status[k]; if (!(v > 0)) continue; const label = typeof v === 'number' && !CHIP_FLAG.has(k) ? `${name} ${v}` : name; const w = ctx.measureText(label).width + 14;
+        rr(ctx, cx, cy, w, 22, 6); ctx.fillStyle = 'rgba(20,14,24,0.85)'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = col; ctx.fillText(label, cx + 7, cy + 16);
+        if (this.hit(cx, cy, w, 22)) this.tooltip(ctx, `${name}: ${tip}`); cx += w + 6; } }
     // 위 가운데: 계층·층
     const ti = g.tierInfo; ctx.textAlign = 'center'; ctx.font = `bold 18px ${FONT}`; ctx.fillStyle = '#ffe6c0'; ctx.fillText(`${g.run.tier}계층 · ${ti.name}`, W / 2, 30); ctx.font = `13px ${FONT}`; ctx.fillStyle = '#b8a890'; ctx.fillText(`${g.level.isBoss ? '보스 층' : `${g.run.floor}층 / ${CFG.FLOORS_PER_TIER}`} · ${ti.sub} · 턴 ${g.run.turns}`, W / 2, 50);
     // 보스 체력
@@ -299,11 +304,18 @@ export class App {
   drawReward(ctx) {
     const g = this.game, R = g.pendingReward;
     if (R.kind === 'shrine') {
-      const m = this.modal(ctx, R.title, 820, 160); ctx.textAlign = 'center'; ctx.font = `14px ${FONT}`; ctx.fillStyle = '#c8b8a0';
-      ctx.fillText('"가져가는 만큼, 내놓아라." 한 가지만 고를 수 있다.', this.W / 2, m.y + 68);
-      this.button(ctx, m.x + 40, m.y + 86, 230, 40, `치유 (체력 35%)`, () => g.resolveReward({ pray: true }));
-      this.button(ctx, m.x + 295, m.y + 86, 230, 40, `유물 사기 (금화 60)`, () => g.resolveReward({ buy: true }), { primary: g.run.gold >= 60 });
-      this.button(ctx, m.x + 550, m.y + 86, 230, 40, '그냥 떠나기', () => g.resolveReward(null));
+      const rel = R.relics || []; const m = this.modal(ctx, R.title, 820, rel.length ? 330 : 170); ctx.textAlign = 'center'; ctx.font = `14px ${FONT}`; ctx.fillStyle = '#c8b8a0';
+      const can = g.run.gold >= 60;
+      ctx.fillText(`"가져가는 만큼, 내놓아라." 한 가지만 고를 수 있다. — 금화 60을 바치면 유물 셋 중 하나 (가진 금화 ${g.run.gold})`, this.W / 2, m.y + 68);
+      rel.forEach((r, i) => { const x = m.x + 40 + i * 250, y = m.y + 86; const hov = this.hit(x, y, 230, 130);
+        rr(ctx, x, y, 230, 130, 10); ctx.fillStyle = can ? (hov ? 'rgba(110,70,30,0.95)' : 'rgba(60,40,24,0.9)') : 'rgba(40,34,40,0.8)'; ctx.fill(); ctx.strokeStyle = can ? '#ffd86a' : '#6a5a50'; ctx.lineWidth = hov && can ? 2.5 : 1.5; ctx.stroke();
+        ctx.fillStyle = can ? '#ffe6a0' : '#8a7a68'; ctx.font = `bold 17px ${FONT}`; ctx.fillText(RELICS[r].name, x + 115, y + 30);
+        ctx.font = `13px ${FONT}`; ctx.fillStyle = can ? '#e8dcc8' : '#8a7a68'; wrap(ctx, RELICS[r].text, 206).forEach((l, k) => ctx.fillText(l, x + 115, y + 58 + k * 18));
+        ctx.font = `12px ${FONT}`; ctx.fillStyle = can ? '#ffd86a' : '#7a6a5a'; ctx.fillText(can ? '금화 60 — 누르면 산다' : '금화가 모자라다', x + 115, y + 118);
+        this.buttons.push({ x, y, w: 230, h: 130, fn: () => { if (can) g.resolveReward({ buy: r }); else { g.say('금화가 모자라다 (60 필요)', 'warn'); this.sfx?.play('deny'); } } }); });
+      const by = m.y + m.h - 60;
+      this.button(ctx, m.x + 160, by, 230, 40, `치유 (체력 35%)`, () => g.resolveReward({ pray: true }));
+      this.button(ctx, m.x + 430, by, 230, 40, '그냥 떠나기', () => g.resolveReward(null));
       ctx.textAlign = 'left'; return;
     }
     if (this._removePick) { const m = this.modal(ctx, '지울 카드를 고른다 (Esc 또는 우클릭: 돌아가기)', 900, 560); const uniq = [...new Set(g.run.deck)]; const cw = 92, chh = 128; const cols = Math.min(8, uniq.length);
@@ -357,6 +369,9 @@ export class App {
       '■ 적은 맵을 돌아다니고, 나를 보면 끝까지 쫓아온다. 시간이 지나면 새 적이 나타난다.',
       '■ 올라가는 계단(E)으로 위층에 돌아가 사냥할 수 있다. 레벨이 너무 높으면 경험치가 준다.',
       '■ 붉게 깜빡이는 칸 = 다음 턴 큰 공격. 머리 위 숫자 = 적의 다음 공격량.',
+      '■ 시작 덱은 공격 4 · 방어 4 · 직업 카드 1. 시작 카드는 보상에 안 나온다. 직업마다 덱 방향이 셋 (같은 방향 카드가 더 자주 나온다).',
+      '■ 전사 반동(움직인 칸) · 도적 표식과 덫 · 마법사 빙결과 거리 · 성기사 성역과 신앙. 적 이름표 아래 칩 = 걸린 상태.',
+      '■ 단단한 적은 한 대마다 피해가 줄어든다 — 독·화상·덫·성역·벽 충돌로 뚫어라. 제단: 금화 60에 유물 셋 중 하나.',
     ];
     lines.forEach((l, i) => ctx.fillText(l, m.x + 30, m.y + 80 + i * 32));
   }
@@ -390,6 +405,25 @@ export class App {
   }
 }
 
+// 내 상태 칩: [상태 키, 이름, 색, 설명]. CHIP_FLAG는 숫자 없이 이름만 보인다
+const PLAYER_CHIPS = [
+  ['mom', '반동', '#ff9a5a', '움직인 칸마다 1씩 쌓인다. 반동 카드가 한꺼번에 쓴다.'],
+  ['faith', '신앙', '#ffe68a', '전투 중 회복한 만큼 쌓인다. 심판이 피해로 바꾼다.'],
+  ['venom', '독 바름', '#8ae06a', '다음 공격 이 횟수만큼 독 2를 건다.'],
+  ['iceArmor', '얼음 갑옷', '#9ad8ff', '나를 때린 적을 속박 2. 남은 턴.'],
+  ['inertia', '관성', '#ff9a5a', '반동 상한 +3, 반동을 써도 절반이 남는다.'],
+  ['slamPow', '벽꿍', '#ff9a5a', '벽·적에 처박는 피해 2배.'],
+  ['fortify', '버티기', '#9ec8ff', '제자리에서 기다릴 때마다 이만큼 방어막.'],
+  ['barricade', '철갑', '#9ec8ff', '방어막이 턴마다 줄지 않는다.'],
+  ['scar', '흉터', '#ff6a6a', '적에게 맞아 체력이 깎일 때마다 힘 +1 (전투당 최대 4).'],
+  ['plague', '전염', '#8ae06a', '독 걸린 적이 죽으면 그 독이 주변 2칸 적에게 옮는다.'],
+  ['trapPow', '올무 숙련', '#d8b070', '덫 피해 증가, 덫을 놓을 때 방어막 3.'],
+  ['farPow', '거리 감각', '#c8a0ff', '4칸 이상 떨어진 적에게 카드 피해 증가.'],
+  ['sanctPow', '성지', '#ffe68a', '성역 피해 증가, 성역 위에서 매 턴 체력 1 회복.'],
+  ['overflow', '넘치는 빛', '#ffe68a', '넘친 회복은 방어막이 되고, 신앙이 2배로 쌓인다.'],
+  ['retri', '보복', '#ffb0b0', '가시가 사라지지 않고 가시 피해가 늘어난다.'],
+];
+const CHIP_FLAG = new Set(['inertia', 'slamPow', 'barricade', 'plague', 'overflow']);
 // 체력 옆 방어막: 숫자가 박힌 파란 방패
 export function drawShield(ctx, x, y, s, n) {
   ctx.save(); ctx.beginPath(); ctx.moveTo(x + s / 2, y); ctx.lineTo(x + s, y + s * 0.18); ctx.lineTo(x + s * 0.92, y + s * 0.62); ctx.lineTo(x + s / 2, y + s); ctx.lineTo(x + s * 0.08, y + s * 0.62); ctx.lineTo(x, y + s * 0.18); ctx.closePath();
@@ -403,7 +437,9 @@ function enemyTip(g, e) {
   const st = { sleep: '자는 중 (기습하면 2배)', wander: '돌아다니는 중', hunt: '나를 쫓는 중', flee: '달아나는 중', bones: '뼈 무더기' }[e.ai.state] || '';
   let it = ''; if (e.intent?.dmg) it = `\n다음 행동: ${e.intent.danger ? '큰 공격! ' : ''}${e.intent.dmg[0]}~${e.intent.dmg[1]} 피해`;
   const blk = e.block > 0 ? `\n방어막 ${e.block} (이만큼 피해를 먼저 막는다)` : '';
-  const s = Object.entries(e.status).filter(([k, v]) => v > 0 && typeof v === 'number').map(([k, v]) => `${{ poison: '독', burn: '화상', root: '속박', stun: '기절', rage: '격분' }[k] || k} ${v}`).join(', ');
-  return `${e.def.name}${e.rare ? ' [희귀]' : e.boss ? ' [보스]' : ''}  체력 ${e.hp}/${e.maxHp}${blk}\n${st}${s ? ' · ' + s : ''}\n${hint}${it}`;
+  const s = Object.entries(e.status).filter(([k, v]) => v > 0 && typeof v === 'number').map(([k, v]) => `${{ poison: '독', burn: '화상', root: '속박', stun: '기절', rage: '격분', mark: '표식', frozen: '빙결', weak: '약화', vuln: '취약' }[k] || k} ${v}`).join(', ');
+  const arm = e.def.armor ? `\n단단함 ${e.def.armor}: 한 번 맞을 때마다 피해 -${e.def.armor} (독·화상·덫·성역·벽 충돌은 그대로)` : '';
+  const fly = e.def.flying ? '\n날아다닌다: 덫을 밟지 않는다' : '';
+  return `${e.def.name}${e.rare ? ' [희귀]' : e.boss ? ' [보스]' : ''}  체력 ${e.hp}/${e.maxHp}${blk}\n${st}${s ? ' · ' + s : ''}\n${hint}${it}${arm}${fly}`;
 }
 void DIRS8; void Game;

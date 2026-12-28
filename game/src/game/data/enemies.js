@@ -19,31 +19,31 @@ export const ENEMIES = {
   orc:        { name: '오크 전사', tier: 2, family: 'tier', hp: 30, dmg: [3, 5], ai: 'charger', chargeDmg: [9, 12], gold: 8 },
   bandit_raider:{ name: '도적 약탈자', tier: 2, family: 'tier', hp: 20, dmg: [3, 5], ai: 'thief', gold: 12 },
   goblin_chief:{ name: '고블린 두목', tier: 2, family: 'rare', hp: 70, dmg: [5, 8], ai: 'rare_chief', gold: 80, size: 'big' },
-  orc_warchief:{ name: '오크 족장', tier: 2, family: 'boss', hp: 170, dmg: [6, 10], ai: 'boss_orc', chargeDmg: [14, 18], gold: 110, size: 'boss' },
+  orc_warchief:{ name: '오크 족장', tier: 2, family: 'boss', hp: 170, dmg: [6, 10], ai: 'boss_orc', chargeDmg: [14, 18], gold: 110, size: 'boss', armor: 2 },
 
   // ── 3계층 · 무너진 납골당 ──
   skeleton:   { name: '해골 병사', tier: 3, family: 'tier', hp: 22, dmg: [4, 6], ai: 'reviver', undead: true, gold: 6 },
   wraith:     { name: '원혼', tier: 3, family: 'tier', hp: 18, dmg: [3, 6], ai: 'phaser', undead: true, flying: true, drain: true, gold: 7 },
   poison_spider:{ name: '독 거미', tier: 3, family: 'tier', hp: 20, dmg: [3, 5], ai: 'webber', poison: 3, range: 4, gold: 7 },
   ghoul:      { name: '구울', tier: 3, family: 'common', hp: 28, dmg: [4, 7], ai: 'melee', undead: true, gold: 7 },
-  skeleton_knight:{ name: '해골 기사', tier: 3, family: 'rare', hp: 95, dmg: [7, 10], ai: 'rare_knight', undead: true, gold: 100, size: 'big' },
+  skeleton_knight:{ name: '해골 기사', tier: 3, family: 'rare', hp: 95, dmg: [7, 10], ai: 'rare_knight', undead: true, gold: 100, size: 'big', armor: 3 },
   necromancer:{ name: '사령술사', tier: 3, family: 'boss', hp: 190, dmg: [6, 9], ai: 'boss_necro', range: 5, undead: false, gold: 140, size: 'boss' },
 
   // ── 4계층 · 저주받은 회랑 ──
   cursed_warrior:{ name: '저주받은 전사', tier: 4, family: 'common', hp: 38, dmg: [6, 9], ai: 'melee', gold: 9 },
   shadow_witch:{ name: '그림자 마녀', tier: 4, family: 'tier', hp: 30, dmg: [4, 7], ai: 'curser', range: 5, keep: 4, gold: 10 },
-  fallen_knight:{ name: '타락한 기사', tier: 4, family: 'tier', hp: 44, dmg: [6, 9], ai: 'shield_front', gold: 11 },
-  bone_golem: { name: '뼈 골렘', tier: 4, family: 'tier', hp: 60, dmg: [8, 12], ai: 'smasher', speed: 0.5, smashDmg: [14, 18], gold: 12 },
-  death_knight:{ name: '죽음의 기사', tier: 4, family: 'rare', hp: 140, dmg: [9, 13], ai: 'rare_death', undead: true, gold: 130, size: 'big' },
+  fallen_knight:{ name: '타락한 기사', tier: 4, family: 'tier', hp: 44, dmg: [6, 9], ai: 'shield_front', gold: 11, armor: 2 },
+  bone_golem: { name: '뼈 골렘', tier: 4, family: 'tier', hp: 60, dmg: [8, 12], ai: 'smasher', speed: 0.5, smashDmg: [14, 18], gold: 12, armor: 3 },
+  death_knight:{ name: '죽음의 기사', tier: 4, family: 'rare', hp: 140, dmg: [9, 13], ai: 'rare_death', undead: true, gold: 130, size: 'big', armor: 3 },
   witch_queen:{ name: '그림자 여왕', tier: 4, family: 'boss', hp: 230, dmg: [8, 12], ai: 'boss_witch', range: 6, gold: 170, size: 'boss' },
 
   // ── 5계층 · 곳간의 심장 ──
-  gold_golem: { name: '황금 골렘', tier: 5, family: 'tier', hp: 70, dmg: [9, 13], ai: 'smasher', speed: 0.5, smashDmg: [16, 22], gold: 20 },
+  gold_golem: { name: '황금 골렘', tier: 5, family: 'tier', hp: 70, dmg: [9, 13], ai: 'smasher', speed: 0.5, smashDmg: [16, 22], gold: 20, armor: 4 },
   mimic:      { name: '미믹', tier: 5, family: 'tier', hp: 50, dmg: [10, 14], ai: 'mimic', gold: 40 },
-  vault_warden:{ name: '곳간 집행자', tier: 5, family: 'tier', hp: 52, dmg: [8, 11], ai: 'charger', chargeDmg: [16, 20], gold: 14 },
+  vault_warden:{ name: '곳간 집행자', tier: 5, family: 'tier', hp: 52, dmg: [8, 11], ai: 'charger', chargeDmg: [16, 20], gold: 14, armor: 2 },
   ash_wraith: { name: '재의 원혼', tier: 5, family: 'common', hp: 34, dmg: [6, 10], ai: 'phaser', undead: true, flying: true, gold: 10 },
   vault_hoarder:{ name: '탐욕의 화신', tier: 5, family: 'rare', hp: 180, dmg: [11, 15], ai: 'rare_hoarder', gold: 220, size: 'big' },
-  demon_lord: { name: '마왕', tier: 5, family: 'boss', hp: 320, dmg: [10, 15], ai: 'boss_demon', range: 6, gold: 0, size: 'boss' },
+  demon_lord: { name: '마왕', tier: 5, family: 'boss', hp: 320, dmg: [10, 15], ai: 'boss_demon', range: 6, gold: 0, size: 'boss', armor: 2 },
 };
 for (const [id, e] of Object.entries(ENEMIES)) e.id = id;
 

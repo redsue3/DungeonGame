@@ -54,6 +54,7 @@ function bonus(g, e) {
   return b;
 }
 function hit(g, e, dmg, opts = {}) {
+  if (!e.alive) return 0;
   if (g.player.x !== e.x) e.facing = Math.sign(g.player.x - e.x);
   g.events.push({ type: 'attack', ent: e, tx: g.player.x, ty: g.player.y });
   let total = dmg + bonus(g, e); if (e.status.weak > 0) total = Math.floor(total * 0.7);
@@ -261,6 +262,7 @@ export function enemyTurn(g, e) {
   if (e.ai.state === 'bones') { e.ai.revive--; if (e.ai.revive <= 0) { if (g.entAt(e.x, e.y) && g.entAt(e.x, e.y) !== e) { e.ai.revive = 1; return; } e.ai.state = 'hunt'; e.hp = Math.ceil(e.maxHp / 2); g.say(`${j(e.def.name, '이가')} 다시 일어났다!`, 'bad'); g.events.push({ type: 'revive', ent: e }); } return; }
   if (e.ai.state === 'disguised') return;
   if (e.status.stun > 0) { e.status.stun--; return; }
+  if (e.status.frozen > 0) { e.status.frozen--; return; }
   if (e.ai.windup) { release(g, e); return; }
   perceive(g, e);
   const st = e.ai.state;
@@ -279,7 +281,7 @@ export function planIntent(g, e) {
   if (st === 'disguised' || st === 'bones') { e.intent = st === 'bones' ? { icon: 'skull', text: `${e.ai.revive}턴 뒤 부활` } : null; return; }
   if (st === 'wander') { e.intent = null; return; }
   if (e.ai.windup) { e.intent = { icon: e.ai.windup.kind === 'charge' ? 'charge' : 'sword', dmg: e.ai.windup.dmg, cells: e.ai.windup.cells, danger: true }; return; }
-  if (e.status.stun > 0) { e.intent = { icon: 'stun' }; return; }
+  if (e.status.stun > 0 || e.status.frozen > 0) { e.intent = { icon: 'stun' }; return; }
   if (st === 'flee') { e.intent = { icon: 'flee' }; return; }
   const ai = e.def.ai; const b = bonus(g, e);
   const wk = (v) => e.status.weak > 0 ? Math.floor(v * 0.7) : v;
@@ -295,7 +297,7 @@ export function onEnemyDamaged(g, e, dmg, src, opts) {
   if (e.ai.state === 'disguised') { e.ai.state = 'hunt'; g.say('상자가 아니었다! 미믹이다!', 'bad'); g.events.push({ type: 'alert', ent: e }); hit(g, e, R(g, e.def.dmg)); return dmg; }
   if (e.ai.state === 'sleep' || e.ai.state === 'wander') wake(g, e);
   e.ai.hidden = false;
-  if ((e.def.ai === 'shield_front' || e.def.ai === 'rare_knight') && src === g.player && !opts.knock && !opts.thorns && dmg > 0) {
+  if ((e.def.ai === 'shield_front' || e.def.ai === 'rare_knight') && src === g.player && !opts.knock && !opts.thorns && !opts.trap && !opts.sanct && dmg > 0 && !(e.status.mark > 0) && !(e.status.frozen > 0) && !(e.status.stun > 0)) {
     const fx = e.facing || 1; const fromFront = Math.sign(g.player.x - e.x) === fx || g.player.x === e.x;
     if (fromFront && e.ai.state === 'hunt') { const before = dmg; dmg = Math.round(dmg * 0.3); g.say(`방패에 막혔다 (${before}→${dmg}) — 옆이나 뒤로 돌아가라`, 'warn'); g.events.push({ type: 'block', x: e.x, y: e.y, n: before - dmg }); }
   }
