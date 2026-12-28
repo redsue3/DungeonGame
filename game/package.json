@@ -1,1 +1,20 @@
-{"type":"module"}
+{
+  "name": "golden-vault",
+  "productName": "GoldenVault",
+  "version": "0.2.0",
+  "description": "황금 곳간 — 카드 로그라이크 던전",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "private": true,
+  "scripts": {
+    "serve": "node tools/serve.mjs 5173",
+    "test": "node tools/test-levelgen.mjs",
+    "sim": "node tools/sim.mjs 4",
+    "app": "electron .",
+    "build:exe": "electron-packager . GoldenVault --platform=win32 --arch=x64 --out=dist --overwrite --asar --ignore=^/dist --ignore=^/tools --ignore=^/node_modules/\\.cache"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  }
+}

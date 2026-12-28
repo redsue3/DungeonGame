@@ -12,10 +12,10 @@ const classes = only ? [only] : ['warrior', 'rogue', 'mage', 'paladin'];
 function botStep(g) {
   const p = g.player, c = g.combat;
   if (g.pendingReward) { const R = g.pendingReward;
-    if (R.kind === 'shrine') { const weak = g.run.deck.find(id => ['w_strike', 'r_dagger', 'm_spark', 'p_bash', 'z_doubt', 'z_rot'].includes(id)); g.resolveReward(p.hp < p.maxHp * 0.6 ? { pray: true } : weak ? { remove: weak } : { pray: true }); }
-    else g.resolveReward({ card: R.cards?.[0], relic: R.relics?.[0] });
+    if (R.kind === 'shrine') g.resolveReward({ pray: true });
+    else { const weak = g.run.deck.find(id => ['z_doubt', 'z_rot', 'w_defend', 'r_roll', 'm_ward'].includes(id)); g.resolveReward(R.canRemove && weak ? { removeInstead: weak, relic: R.relics?.[0] } : { card: R.cards?.[0], relic: R.relics?.[0] }); }
     return true; }
-  const foes = g.enemies.filter(e => e.alive && e.ai.state === 'hunt' && g.isVisible(e.x, e.y));
+  const foes = g.enemies.filter(e => e.alive && (e.ai.state === 'hunt' || e.ai.state === 'flee') && g.isVisible(e.x, e.y));
   // 예고 공격 피하기
   const danger = new Set(); for (const e of g.enemies) if (e.alive && e.ai.windup) for (const [x, y] of e.ai.windup.cells) danger.add(`${x},${y}`);
   if (danger.has(`${p.x},${p.y}`) && !p.status.root) { for (const [dx, dy] of DIRS8) { const nx = p.x + dx, ny = p.y + dy; if (g.free(nx, ny) && !danger.has(`${nx},${ny}`)) return g.act({ type: 'move', dx, dy }) || true; } }
@@ -32,7 +32,7 @@ function botStep(g) {
     const t = foes.sort((a, b) => cheb(a.x, a.y, p.x, p.y) - cheb(b.x, b.y, p.x, p.y))[0];
     if (t) { if (cheb(t.x, t.y, p.x, p.y) === 1) return g.act({ type: 'move', dx: Math.sign(t.x - p.x), dy: Math.sign(t.y - p.y) }) || g.act({ type: 'wait' });
       // 멀리 있는 적: 기다리며 기세를 모은다(카드가 2턴에 1장이니 먼저 들어가면 손해)
-      if (c.charge < CFG.CARD_COST) return g.act({ type: 'wait' });
+      if (c.charge < 2) return g.act({ type: 'wait' });
       const path = g.pathTo(t.x, t.y); if (path && path.length) return g.act({ type: 'move', dx: path[0][0] - p.x, dy: path[0][1] - p.y }) || g.act({ type: 'wait' }); }
     // 보스 방 뼈 부수기
     const bones = g.enemies.find(e => e.alive && e.ai.state === 'bones' && cheb(e.x, e.y, p.x, p.y) <= 6);

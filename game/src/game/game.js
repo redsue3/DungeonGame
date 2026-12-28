@@ -16,37 +16,69 @@ export class Game {
   constructor({ cls = 'warrior', seed = Date.now() % 1e9, tierCount = CFG.TIER_COUNT, startTier = 1, startFloor = 1 } = {}) {
     const C = CLASSES[cls];
     this.seed = seed; this.rng = new RNG(`run:${seed}`); this.tierCount = tierCount;
-    this.run = { cls, tier: startTier, floor: startFloor, gold: 0, deck: [...C.deck], relics: [], potions: 1, kills: 0, turns: 0, removedCard: false, rareKills: 0 };
+    this.run = { cls, tier: startTier, floor: startFloor, gold: 0, deck: [...C.deck], relics: [], potions: 1, kills: 0, turns: 0, removedCard: false, rareKills: 0, level: 1, xp: 0, deepest: (startTier - 1) * CFG.FLOORS_PER_TIER + startFloor, bossesKilled: [] };
     this.player = { id: NEXT_ID++, kind: 'player', type: cls, x: 0, y: 0, hp: C.hp, maxHp: C.hp, block: 0, status: {}, facing: 1, alive: true };
-    this.combat = { active: false, draw: [], hand: [], discard: [], exhaust: [], charge: 0, calm: 0, moveStreak: 0 };
+    // 카드 더미는 판 내내 이어진다. 손패는 전투가 끝나도 남고, 새로 뽑기·다시 섞기(순환)는 전투 중에만 돈다.
+    this.combat = { active: false, draw: [], hand: [], discard: [], exhaust: [], charge: CFG.CHARGE_START, calm: 0, moveStreak: 0 };
     this.log = []; this.events = []; this.pendingReward = null; this.over = null;
+    this.floors = new Map();
     this.enterFloor();
+    this.combat.draw = this.rng.shuffle([...this.run.deck]);
+    for (let k = 0; k < this.handSize; k++) this.drawCard(true);
   }
 
   // ───────── 층 ─────────
   get tierInfo() { return TIERS[this.run.tier]; }
   get pal() { return this.tierInfo.pal; }
-  get handSize() { return CLASSES[this.run.cls].hand + (this.hasRelic('cracked_bell') ? 0 : 0); }
+  get handSize() { return CLASSES[this.run.cls].hand + (this.hasRelic('cracked_bell') ? 1 : 0); }
   get chargeCap() { return CFG.CHARGE_CAP + (this.hasRelic('swift_feather') ? 1 : 0); }
   get sight() { return CLASSES[this.run.cls].sight + (this.hasRelic('lantern') ? 2 : 0); }
   hasRelic(id) { return this.run.relics.includes(id); }
 
-  enterFloor() {
+  get floorKey() { return `${this.run.tier}:${this.run.floor}`; }
+  get depth() { return (this.run.tier - 1) * CFG.FLOORS_PER_TIER + this.run.floor; }
+  saveFloor() {
+    if (!this.level) return;
+    this.floors.set(this.floorKey, { level: this.level, seen: this.seen, trampled: this.trampled, webs: this.webs, enemies: this.enemies, items: this.items, torches: this.torches, boss: this.boss, respawnClock: this.respawnClock || 0, spawnTarget: this.spawnTarget });
+  }
+  // dir: 'down'(입구에서 시작) | 'up'(위로 올라와서 출구 옆에서 시작)
+  enterFloor(dir = 'down') {
     const { tier, floor } = this.run;
-    const L = generateLevel(`${this.seed}`, tier, floor);
-    this.level = L; this.rng = new RNG(`run:${this.seed}:${tier}:${floor}`);
-    const N = L.W * L.H;
-    this.seen = new Uint8Array(N); this.visible = new Uint8Array(N); this.trampled = new Uint8Array(N); this.webs = new Uint8Array(N);
-    this.enemies = []; this.items = []; this.telegraphs = []; this.torches = [];
-    const ent = L.rooms.find(r => r.type === 'entrance');
-    this.player.x = ent.center[0]; this.player.y = ent.center[1];
+    const saved = this.floors.get(this.floorKey);
+    if (saved) {
+      Object.assign(this, { level: saved.level, seen: saved.seen, trampled: saved.trampled, webs: saved.webs, enemies: saved.enemies, items: saved.items, torches: saved.torches, boss: saved.boss, respawnClock: saved.respawnClock, spawnTarget: saved.spawnTarget });
+      this.visible = new Uint8Array(this.level.W * this.level.H); this.telegraphs = [];
+      this.rng = new RNG(`run:${this.seed}:${tier}:${floor}:${this.run.turns}`);
+    } else {
+      const L = generateLevel(`${this.seed}`, tier, floor);
+      this.level = L; this.rng = new RNG(`run:${this.seed}:${tier}:${floor}`);
+      const N = L.W * L.H;
+      this.seen = new Uint8Array(N); this.visible = new Uint8Array(N); this.trampled = new Uint8Array(N); this.webs = new Uint8Array(N);
+      this.enemies = []; this.items = []; this.telegraphs = []; this.torches = []; this.respawnClock = 0;
+      const ent0 = L.rooms.find(r => r.type === 'entrance'); this.player.x = ent0.center[0]; this.player.y = ent0.center[1];
+      this.populate();
+      this.spawnTarget = this.enemies.filter(e => !e.boss && !e.rare && !e.ai.leader).length;
+      this.placeTorches();
+    }
+    const L = this.level;
+    if (dir === 'up') {
+      // 내려가는 계단 옆
+      let ex = null; for (let i = 0; i < L.tiles.length; i++) if (L.tiles[i] === T.EXIT) { ex = [i % L.W, Math.floor(i / L.W)]; break; }
+      if (!ex) { const rm = L.rooms.find(r => r.type === 'exit' || r.type === 'boss'); ex = rm.exitCell || rm.center; }
+      this.player.x = ex[0]; this.player.y = ex[1];
+    } else {
+      const ent = L.rooms.find(r => r.type === 'entrance');
+      let sx = ent.center[0], sy = ent.center[1];
+      for (let i = 0; i < L.tiles.length; i++) if (L.tiles[i] === T.ENTRANCE) { sx = i % L.W; sy = Math.floor(i / L.W); break; }
+      this.player.x = sx; this.player.y = sy;
+    }
+    // 계단 위에 적이 있으면 비켜 세운다
+    for (const e of this.enemies) if (e.alive && e.x === this.player.x && e.y === this.player.y) { const c = DIRS8.map(([dx, dy]) => [e.x + dx, e.y + dy]).find(([x, y]) => this.free(x, y)); if (c) { e.x = c[0]; e.y = c[1]; } }
     this.player.status = {}; this.player.block = 0;
     this.endCombat(true);
-    this.populate();
-    this.placeTorches();
     this.updateFov();
     const tierName = this.tierInfo.name;
-    this.say(L.isBoss ? `${tier}계층 ${tierName} — 보스가 기다린다` : `${tier}계층 ${tierName} · ${floor}층`, 'title');
+    this.say(L.isBoss && this.boss?.alive ? `${tier}계층 ${tierName} — 보스가 기다린다` : `${tier}계층 ${tierName} · ${floor}층${saved ? ' (다시 왔다)' : ''}`, 'title');
     this.events.push({ type: 'floor' });
   }
 
@@ -76,7 +108,7 @@ export class Game {
       const rm = r.pick(rooms); if (rm.type === 'boss') continue;
       if (this.enemies.filter(e => L.roomAt[e.y * L.W + e.x] === rm.id).length >= 3) continue;
       const c = randomCell(rm); if (!c) continue; if (cheb(c[0], c[1], ent.center[0], ent.center[1]) < 7) continue;
-      const id = r.weighted(tier.enemies); const e = this.spawn(id, c[0], c[1], { state: r.chance(0.6) ? 'sleep' : 'wander' }); void e; placed++;
+      const id = r.weighted(tier.enemies); const e = this.spawn(id, c[0], c[1], { state: r.chance(0.35) ? 'sleep' : 'wander' }); void e; placed++;
     }
     // 미믹: 상자인 척
     if (this.run.tier >= 5 || (this.run.tier >= 3 && r.chance(0.2))) { const rm = r.pick(rooms.filter(x => x.type === 'normal')); const c = rm && randomCell(rm); if (c) this.spawn('mimic', c[0], c[1], { state: 'disguised' }); }
@@ -146,6 +178,9 @@ export class Game {
   tryMove(dx, dy) {
     const p = this.player; const nx = p.x + dx, ny = p.y + dy; if (dx) p.facing = Math.sign(dx);
     const e = this.enemyAt(nx, ny);
+    // 맨손 공격도 벽 모서리를 넘어 대각선으로 칠 수 없다 (적도 똑같이 못 친다)
+    const reach = canStep((x, y) => this.walkable(x, y) || (x === nx && y === ny), p.x, p.y, dx, dy);
+    if (e && !reach) { this.say('벽 모서리 너머로는 칠 수 없다', 'warn'); return false; }
     if (e && e.ai.state !== 'bones') { if (e.ai.state === 'disguised') { onEnemyDamaged(this, e, 0, p); } this.meleeBump(e); return true; }
     if (e && e.ai.state === 'bones') { this.say('뼈 무더기를 부숴 버렸다', 'good'); this.kill(e, p, { holy: true }); this.events.push({ type: 'attack', ent: p, tx: nx, ty: ny }); return true; }
     const it = this.itemAt(nx, ny);
@@ -182,6 +217,7 @@ export class Game {
   interact() {
     const p = this.player; const t = this.tile(p.x, p.y);
     if (t === T.EXIT) { this.descend(); return false; }
+    if (t === T.ENTRANCE) { this.ascend(); return false; }
     if (this.boss && !this.boss.alive && this.level.rooms.find(r => r.type === 'boss')?.exitCell?.every((v, k) => v === [p.x, p.y][k])) { this.descend(); return false; }
     for (const [dx, dy] of DIRS8) { const it = this.itemAt(p.x + dx, p.y + dy); if (it && (it.kind === 'chest' || it.kind === 'shrine')) { this.openThing(it); return false; } }
     return false;
@@ -195,7 +231,7 @@ export class Game {
   openThing(it) {
     if (it.kind === 'chest') {
       if (it.opened) return; it.opened = true;
-      this.pendingReward = { kind: 'cards', title: '보물 상자', cards: this.rollCards(3, 'uncommon'), skipGold: 15 };
+      this.pendingReward = this.makeCardReward('cards', '보물 상자', this.rollCards(3, 'uncommon'), { skipGold: 15 * this.run.tier });
       this.events.push({ type: 'chest', x: it.x, y: it.y });
     } else if (it.kind === 'shrine') {
       if (it.used) { this.say('제단의 빛이 꺼져 있다', 'info'); return; }
@@ -204,37 +240,51 @@ export class Game {
   }
 
   descend() {
-    if (this.combat.active) { this.say('전투 중에는 내려갈 수 없다', 'warn'); return; }
+    if (this.combat.active) { this.say('전투 중에는 계단을 쓸 수 없다', 'warn'); return; }
+    this.saveFloor();
     this.run.floor++;
     if (this.run.floor > CFG.FLOORS_PER_TIER) { this.run.floor = 1; this.run.tier++; }
     if (this.run.tier > this.tierCount) { this.over = { win: true }; this.say('곳간의 셈법에 처음으로 금이 갔다.', 'title'); return; }
-    this.heal(this.player, Math.round(this.player.maxHp * 0.2));
-    this.enterFloor();
+    const first = this.depth > this.run.deepest; if (first) { this.run.deepest = this.depth; this.heal(this.player, Math.round(this.player.maxHp * 0.2)); }
+    this.enterFloor('down');
+  }
+  ascend() {
+    if (this.combat.active) { this.say('전투 중에는 계단을 쓸 수 없다', 'warn'); return; }
+    if (this.run.tier === 1 && this.run.floor === 1) { this.say('여기가 맨 위층이다. 위로는 바깥뿐', 'info'); return; }
+    this.saveFloor();
+    this.run.floor--;
+    if (this.run.floor < 1) { this.run.tier--; this.run.floor = CFG.FLOORS_PER_TIER; }
+    this.enterFloor('up');
   }
 
   // ───────── 전투 / 덱 ─────────
+  // 전투 시작: 손패를 한도까지 채운다(필요하면 버린 더미를 섞는다). 기세는 그대로 이어진다.
   startCombat(byPlayer = false) {
     const c = this.combat; if (c.active) return;
     c.active = true; c.calm = 0; c.moveStreak = 0;
-    c.draw = this.rng.shuffle([...this.run.deck]); c.hand = []; c.discard = []; c.exhaust = [];
-    this.player.status.str = 0;
-    c.charge = byPlayer ? CFG.CARD_COST : CFG.CHARGE_AT_COMBAT;
-    if (this.hasRelic('war_drum')) c.charge += 2;
-    c.charge = Math.min(this.chargeCap, c.charge);
-    const n = this.handSize + (this.hasRelic('cracked_bell') ? 1 : 0);
-    for (let k = 0; k < n; k++) this.drawCard();
-    this.say(byPlayer ? '먼저 덮쳤다! 덱을 섞는다 (기세 가득)' : '들켰다! 전투 시작 — 덱을 섞는다', byPlayer ? 'good' : 'bad');
+    if (this.hasRelic('war_drum')) c.charge = Math.min(this.chargeCap, c.charge + 1);
+    let drew = 0; while (c.hand.length < this.handSize && this.drawCard()) drew++;
+    this.say(byPlayer ? `먼저 쳤다! 전투 시작 — 손패를 채운다 (+${drew}장)` : `들켰다! 전투 시작 — 손패를 채운다 (+${drew}장)`, byPlayer ? 'good' : 'bad');
     this.events.push({ type: 'combat', on: true });
   }
+  // 전투 끝: 손패와 더미는 그대로 남는다. 소멸한 카드만 버린 더미로 돌아온다.
   endCombat(silent = false) {
     const c = this.combat; const was = c.active;
-    c.active = false; c.draw = []; c.hand = []; c.discard = []; c.exhaust = []; c.charge = 0; c.calm = 0;
+    c.active = false; c.calm = 0;
+    c.discard.push(...c.exhaust.filter(id => this.run.deck.includes(id))); c.exhaust = [];
     this.player.status.str = 0; this.player.status.empower = 0; this.player.status.venom = 0;
-    // 저주 카드는 전투가 끝나도 덱에 남는다(run.deck에 들어가 있음)
-    if (was && !silent) { this.say('전투가 끝났다 — 카드를 덱으로 거둬들인다', 'info'); this.events.push({ type: 'combat', on: false }); }
+    if (was && !silent) { this.say('전투가 끝났다 — 손패는 그대로. 새 카드는 다음 전투에서 뽑는다', 'info'); this.events.push({ type: 'combat', on: false }); }
   }
-  drawCard() {
+  // 덱에 카드 넣기·빼기 (보상, 저주, 제거)
+  addCardToDeck(id, where = 'discard') { this.run.deck.push(id); if (where === 'draw') this.combat.draw.splice(this.rng.int(0, this.combat.draw.length), 0, id); else this.combat.discard.push(id); }
+  removeCardFromDeck(id) {
+    const i = this.run.deck.indexOf(id); if (i < 0) return false; this.run.deck.splice(i, 1);
+    for (const pile of ['discard', 'draw', 'hand', 'exhaust']) { const k = this.combat[pile].indexOf(id); if (k >= 0) { this.combat[pile].splice(k, 1); break; } }
+    return true;
+  }
+  drawCard(force = false) {
     const c = this.combat;
+    if (!c.active && !force) return false;
     if (c.hand.length >= 8) return false;
     if (!c.draw.length) {
       if (!c.discard.length) return false;
@@ -287,12 +337,15 @@ export class Game {
     const c = this.combat, p = this.player, card = chk.card, f = card.fx; const id = c.hand[index];
     c.charge -= card.cost; c.hand.splice(index, 1); c.moveStreak = 0;
     this.events.push({ type: 'card', id, x: p.x, y: p.y, tx: target?.[0], ty: target?.[1] });
-    if (card.type === 'curse') { this.say(`${j(card.name, '을를')} 털어냈다`, 'info'); this.run.deck.splice(this.run.deck.indexOf(id), 1); c.exhaust.push(id); this.drawCard(); return true; }
+    if (card.type === 'curse') { this.say(`${j(card.name, '을를')} 털어냈다`, 'info'); this.run.deck.splice(this.run.deck.indexOf(id), 1); this.drawCard(); return true; }
     // 이동 효과 먼저
     if (f.dash && chk.e) { const path = this.dashPath(chk.e, f.dash) || []; for (const [x, y] of path) { const fx = p.x, fy = p.y; p.x = x; p.y = y; this.events.push({ type: 'move', ent: p, fx, fy, tx: p.x, ty: p.y, dash: true }); this.onEnterTile(p); } }
     if (f.blink) { const fx = p.x, fy = p.y; p.x = target[0]; p.y = target[1]; this.events.push({ type: 'blink', ent: p, fx, fy, tx: p.x, ty: p.y }); this.onEnterTile(p); }
+    if (f.pull && chk.e) this.pull(chk.e, f.pull);
+    if (f.pullAll) for (const e of this.enemiesInRadius(p.x, p.y, f.pullAll)) this.pull(e, f.pullAll);
+    if (f.block && f.blockDmg) { this.addBlock(p, f.block); }
     // 피해
-    if (f.dmg != null) {
+    if (f.dmg != null || f.blockDmg) {
       let targets = [];
       if (card.target === 'enemy') targets = [chk.e];
       else if (card.target === 'self' && f.aoe) targets = this.enemiesInRadius(p.x, p.y, f.aoe);
@@ -306,8 +359,9 @@ export class Game {
         if (!e.alive) continue;
         for (let h = 0; h < (f.hits || 1); h++) {
           if (!e.alive) break;
-          let dmg = f.dmg + (p.status.str || 0) + (this.hasRelic('whetstone') ? 1 : 0) + (p.status.empower || 0);
+          let dmg = (f.dmg || 0) + (f.blockDmg ? p.block : 0) + (p.status.str || 0) + (this.hasRelic('whetstone') ? 1 : 0) + (p.status.empower || 0);
           if (f.backstab && this.isBehind(e)) { dmg += f.backstab; this.say('배후 공격!', 'good'); }
+          if (f.execute && e.hp <= e.maxHp / 2) dmg *= f.execute;
           if (e.ai.state === 'sleep') { dmg *= CFG.SURPRISE_MULT; this.say('기습!', 'good'); }
           const dealt = this.damage(e, dmg, p, { card: true, holy: !!f.holy });
           if (this.hasRelic('vampire_fang') && dealt > 0) this.heal(p, Math.max(1, Math.round(dealt * 0.15)));
@@ -318,13 +372,30 @@ export class Game {
           if (f.poison) this.addStatus(e, 'poison', f.poison + (this.hasRelic('serpent_eye') ? 1 : 0));
           if (f.burn) this.addStatus(e, 'burn', f.burn + (this.hasRelic('ember') ? 1 : 0));
           if (f.root) this.addStatus(e, 'root', f.root);
+          if (f.weak) this.addStatus(e, 'weak', f.weak);
+          if (f.vuln) this.addStatus(e, 'vuln', f.vuln);
+          if (f.stun) this.addStatus(e, 'stun', f.stun);
+          if (f.burnX2 && e.status.burn > 0) { e.status.burn *= 2; this.say(`화상이 번졌다 (${e.status.burn})`, 'good'); }
           if (f.knock) this.knockback(e, f.knock, card.target === 'self' ? [p.x, p.y] : [p.x, p.y]);
         }
         if (f.gold) { this.run.gold += f.gold; }
       }
+      // 튀는 공격: 맞은 적 근처의 다른 적에게 차례로 (피해 70%)
+      if (f.chain && targets[0]) {
+        let from = targets[0]; const hitSet = new Set(targets);
+        for (let k = 0; k < f.chain; k++) {
+          const next = this.enemies.filter(e => e.alive && !hitSet.has(e) && e.ai.state !== 'disguised' && cheb(e.x, e.y, from.x, from.y) <= 3 && this.isVisible(e.x, e.y)).sort((a, b) => cheb(a.x, a.y, from.x, from.y) - cheb(b.x, b.y, from.x, from.y))[0];
+          if (!next) break; hitSet.add(next);
+          this.events.push({ type: 'proj', fx: from.x, fy: from.y, tx: next.x, ty: next.y, kind: f.poison ? 'necro' : 'lightning' });
+          this.damage(next, Math.round(((f.dmg || 0) + (p.status.str || 0)) * 0.7), p, { card: true });
+          if (next.alive && f.poison) this.addStatus(next, 'poison', f.poison);
+          from = next;
+        }
+      }
       if (p.status.empower) p.status.empower = 0;
     }
-    if (f.block) this.addBlock(p, f.block);
+    if (f.block && !f.blockDmg) this.addBlock(p, f.block);
+    if (f.weakAll) for (const e of this.enemies) if (e.alive && this.isVisible(e.x, e.y)) this.addStatus(e, 'weak', f.weakAll);
     if (f.heal) this.heal(p, f.heal);
     if (f.str) { p.status.str = (p.status.str || 0) + f.str; }
     if (f.empower) p.status.empower = (p.status.empower || 0) + f.empower;
@@ -335,10 +406,11 @@ export class Game {
     if (f.charge) c.charge = Math.min(this.chargeCap + 2, c.charge + f.charge);
     if (f.stunAll) for (const e of this.enemies) if (e.alive && this.isVisible(e.x, e.y)) this.addStatus(e, 'stun', f.stunAll);
     if (f.cleanse) { const cur = c.hand.filter(h => CARDS[h].type === 'curse'); for (const h of cur) { c.hand.splice(c.hand.indexOf(h), 1); c.exhaust.push(h); this.run.deck.splice(this.run.deck.indexOf(h), 1); } if (cur.length) this.say(`저주 ${cur.length}장을 없앴다`, 'good'); }
-    // 카드 이동
+    // 카드 이동. 뽑기 효과는 언제든 되지만, 쓴 카드를 메우는 1장은 전투 중에만 뽑는다.
     (card.exhaust ? c.exhaust : c.discard).push(id);
-    if (f.cycle) { const n = c.hand.length; c.discard.push(...c.hand); c.hand = []; for (let k = 0; k < n; k++) this.drawCard(); }
-    const draws = 1 + (f.draw || 0); for (let k = 0; k < draws; k++) if (c.hand.length < this.handSize || k > 0) this.drawCard();
+    if (f.cycle) { const n = c.hand.length; c.discard.push(...c.hand); c.hand = []; for (let k = 0; k < n; k++) this.drawCard(true); }
+    for (let k = 0; k < (f.draw || 0); k++) this.drawCard(true);
+    if (c.active && c.hand.length < this.handSize) this.drawCard();
     return true;
   }
 
@@ -365,6 +437,15 @@ export class Game {
       }
       const fx = e.x, fy = e.y; e.x = nx; e.y = ny; this.events.push({ type: 'move', ent: e, fx, fy, tx: e.x, ty: e.y, knock: true });
       if (this.tile(nx, ny) === T.GRASS) this.trampled[ny * this.level.W + nx] = 1;
+    }
+  }
+  pull(e, n) {
+    const p = this.player; if (e.def?.family === 'boss') n = Math.max(0, n - 2);
+    for (let k = 0; k < n; k++) {
+      if (cheb(e.x, e.y, p.x, p.y) <= 1) break;
+      const dx = Math.sign(p.x - e.x), dy = Math.sign(p.y - e.y); const nx = e.x + dx, ny = e.y + dy;
+      if (!this.walkable(nx, ny) || this.entAt(nx, ny)) break;
+      const fx = e.x, fy = e.y; e.x = nx; e.y = ny; this.events.push({ type: 'move', ent: e, fx, fy, tx: e.x, ty: e.y, knock: true });
     }
   }
   retreat(ent, n) {
@@ -406,17 +487,19 @@ export class Game {
     if (onEnemyDeath(this, e, opts) === 'revive') return;
     e.alive = false; e.hp = 0; this.run.kills++;
     this.events.push({ type: 'death', ent: e });
-    const g = Math.round((e.def.gold + (e.stolen || 0)) * (this.hasRelic('gold_tooth') ? 1.5 : 1));
+    const g = Math.round((e.def.gold * (e.respawned || e.ai.summoned ? 0.4 : 1) + (e.stolen || 0)) * (this.hasRelic('gold_tooth') ? 1.5 : 1));
+    if (!e.ai.summoned) { const xp = this.xpFor(e); if (xp > 0) { this.gainXp(xp); this.events.push({ type: 'xp', x: e.x, y: e.y, n: xp }); } }
     if (g > 0) this.items.push({ kind: 'gold', x: e.x, y: e.y, amount: g });
     if (this.rng.chance(e.def.family === 'common' ? 0.06 : 0.09)) this.items.push({ kind: 'potion', x: e.x, y: e.y });
     if (this.hasRelic('blood_vial')) this.heal(this.player, 2);
     this.say(`${j(e.def.name, '을를')} 쓰러뜨렸다`, 'good');
-    if (e.rare) { this.run.rareKills++; this.pendingReward = { kind: 'rare', title: `희귀 몹 ${e.def.name} 처치!`, cards: this.rollCards(3, 'rare'), relic: this.rollRelic() }; }
+    if (e.rare) { this.run.rareKills++; this.pendingReward = this.makeCardReward('rare', `희귀 몹 ${e.def.name} 처치!`, this.rollCards(3, 'rare'), { relic: this.rollRelic() }); }
     if (e.boss) {
       const rm = this.level.rooms.find(r => r.type === 'boss');
       if (rm) { const [x, y] = rm.exitCell; this.level.tiles[y * this.level.W + x] = T.EXIT; }
       this.heal(this.player, Math.round(this.player.maxHp * 0.3));
-      this.pendingReward = { kind: 'boss', title: `${e.def.name} 격파 — 계단이 열렸다`, cards: this.rollCards(3, 'uncommon'), relics: [this.rollRelic(), this.rollRelic(), this.rollRelic()].filter((v, i, a) => v && a.indexOf(v) === i) };
+      this.pendingReward = this.makeCardReward('boss', `${e.def.name} 격파 — 계단이 열렸다`, this.rollCards(3, 'uncommon'), { relics: [this.rollRelic(), this.rollRelic(), this.rollRelic()].filter((v, i, a) => v && a.indexOf(v) === i) });
+      if (!this.run.bossesKilled.includes(this.run.tier)) this.run.bossesKilled.push(this.run.tier);
       for (const x of this.enemies) if (x.alive && x.ai.summoned) { x.alive = false; this.events.push({ type: 'death', ent: x }); }
     }
   }
@@ -436,14 +519,14 @@ export class Game {
   // 보상 고르기 (UI에서 호출)
   resolveReward(choice) {
     const R = this.pendingReward; if (!R) return;
-    if (R.kind === 'cards' || R.kind === 'rare' || R.kind === 'boss') {
-      if (choice?.card) { this.run.deck.push(choice.card); this.say(`${j(CARDS[choice.card].name, '을를')} 덱에 넣었다`, 'good'); }
+    if (R.kind === 'cards' || R.kind === 'rare' || R.kind === 'boss' || R.kind === 'level') {
+      if (choice?.removeInstead && R.canRemove) { if (this.removeCardFromDeck(choice.removeInstead)) this.say(`${j(CARDS[choice.removeInstead].name, '을를')} 덱에서 지웠다`, 'good'); }
+      else if (choice?.card) { this.addCardToDeck(choice.card); this.say(`${j(CARDS[choice.card].name, '을를')} 덱에 넣었다 (버린 더미로 — 다음 순환 때 손에 들어온다)`, 'good'); }
       else if (R.skipGold) { this.run.gold += R.skipGold; this.say(`건너뛰고 금화 ${R.skipGold}`, 'gold'); }
       const relic = choice?.relic || R.relic; if (relic && !this.hasRelic(relic)) { this.run.relics.push(relic); this.say(`유물: ${RELICS[relic].name} — ${RELICS[relic].text}`, 'gold'); if (relic === 'iron_heart') { this.player.maxHp += 12; this.player.hp += 12; } }
       if (R.kind === 'rare') this.run.gold += 40;
     } else if (R.kind === 'shrine') {
-      if (choice?.remove) { const i = this.run.deck.indexOf(choice.remove); if (i >= 0) { this.run.deck.splice(i, 1); this.say(`${j(CARDS[choice.remove].name, '을를')} 덱에서 뺐다 (덱 압축)`, 'good'); } }
-      else if (choice?.pray) { this.heal(this.player, Math.round(this.player.maxHp * 0.35)); this.say('제단의 빛이 상처를 메웠다', 'good'); }
+      if (choice?.pray) { this.heal(this.player, Math.round(this.player.maxHp * 0.35)); this.say('제단의 빛이 상처를 메웠다', 'good'); }
       else if (choice?.buy && this.run.gold >= 60) { this.run.gold -= 60; const r = this.rollRelic(); if (r) { this.run.relics.push(r); this.say(`금화 60을 바쳐 유물을 얻었다: ${RELICS[r].name}`, 'gold'); if (r === 'iron_heart') { this.player.maxHp += 12; this.player.hp += 12; } } }
       else { this.pendingReward = null; return; }
       R.item.used = true;
@@ -470,15 +553,57 @@ export class Game {
     for (const e of this.enemies) e.block = Math.floor(e.block * 0.5);
     this.updateFov();
     // 전투 상태
-    const hostile = this.enemies.some(e => e.alive && e.ai.state === 'hunt' && (this.isVisible(e.x, e.y) || cheb(e.x, e.y, p.x, p.y) <= 2));
-    if (!c.active && hostile) this.startCombat(false);
+    // 기세는 전투 밖에서도 찬다 → 멀리서 먼저 칠 수 있다
+    c.charge = Math.min(this.chargeCap, c.charge + CFG.CHARGE_PER_TURN);
+    const hostile = this.enemies.some(e => e.alive && (e.ai.state === 'hunt' || e.ai.state === 'flee') && (this.isVisible(e.x, e.y) || cheb(e.x, e.y, p.x, p.y) <= 2));
+    if (!c.active && hostile) this.startCombat(kind === 'card');
     else if (c.active) {
-      c.charge = Math.min(this.chargeCap, c.charge + CFG.CHARGE_PER_TURN);
       c.calm = hostile ? 0 : c.calm + 1;
       if (c.calm >= CFG.COMBAT_CALM_TURNS) this.endCombat();
     } else if (this.run.turns % CFG.REGEN_EVERY === 0) this.heal(p, 1);
+    this.respawnTick();
     // 다음 행동 예고
     for (const e of this.enemies) if (e.alive) planIntent(this, e);
+  }
+
+  // 픽셀 던전처럼 시간이 지나면 몹이 다시 나온다(반복 파밍). 처음 숫자보다 많아지지 않는다.
+  respawnTick() {
+    this.respawnClock = (this.respawnClock || 0) + 1;
+    if (this.respawnClock < CFG.RESPAWN_TURNS) return;
+    const alive = this.enemies.filter(e => e.alive && !e.boss && !e.rare && !e.ai.leader && !e.ai.summoned).length;
+    if (alive >= (this.spawnTarget || 0)) { this.respawnClock = 0; return; }
+    const L = this.level, p = this.player; const cand = [];
+    for (const rm of L.rooms) { if (rm.type === 'boss' || rm.type === 'entrance') continue; for (const [x, y] of rm.cells) if (this.free(x, y) && !this.isVisible(x, y) && cheb(x, y, p.x, p.y) >= 10 && PASSABLE.has(this.tile(x, y)) && this.tile(x, y) !== T.EXIT) cand.push([x, y]); }
+    if (!cand.length) return;
+    const [x, y] = this.rng.pick(cand); const e = this.spawn(this.rng.weighted(this.tierInfo.enemies), x, y, { state: 'wander' }); e.respawned = true;
+    if (this.rng.chance(0.35)) { e.ai.state = 'hunt'; e.ai.lastSeen = [p.x, p.y]; e.ai.lost = 0; } // 냄새를 맡고 찾아온다
+    this.respawnClock = 0;
+  }
+
+  // ───────── 레벨 ─────────
+  // 적 레벨 = 그 적이 나온 깊이. 내 레벨이 깊이보다 많이 높으면 얻는 경험치가 줄어든다(낮은 층 파밍은 효율이 떨어진다).
+  xpFor(e) {
+    const base = { common: 3, tier: 4, rare: 30, boss: 60 }[e.def.family] || 3;
+    const enemyLevel = this.depth + 1; const over = this.run.level - enemyLevel - CFG.XP_FREE_LEVELS;
+    const mult = over <= 0 ? 1 : Math.max(0, 1 - over * CFG.XP_FALLOFF);
+    return Math.round(base * this.run.tier * mult);
+  }
+  xpToNext() { return 12 + this.run.level * 10; }
+  gainXp(n) {
+    if (n <= 0) return;
+    this.run.xp += n;
+    while (this.run.xp >= this.xpToNext()) {
+      this.run.xp -= this.xpToNext(); this.run.level++;
+      this.player.maxHp += CFG.LEVEL_HP; this.heal(this.player, CFG.LEVEL_HP);
+      this.say(`레벨 ${this.run.level}! 최대 체력 +${CFG.LEVEL_HP}`, 'title'); this.events.push({ type: 'levelup', x: this.player.x, y: this.player.y });
+      if (this.run.level % 2 === 0 && !this.pendingReward) this.pendingReward = this.makeCardReward('level', `레벨 ${this.run.level} — 새 카드`, this.rollCards(3, 'uncommon'));
+    }
+  }
+  // 카드 보상. 카드를 얻는 기회의 약 1/10 확률로 "대신 카드 1장 지우기"가 붙는다.
+  makeCardReward(kind, title, cards, extra = {}) {
+    const R = { kind, title, cards, ...extra };
+    if (this.rng.chance(CFG.REMOVE_CHANCE)) R.canRemove = true;
+    return R;
   }
 
   tickStatus(ent) {
@@ -489,6 +614,7 @@ export class Game {
     if (s.stun > 0 && ent.kind === 'player') s.stun--;
     if (s.thorns?.t > 0) s.thorns.t--;
     if (s.vuln > 0) s.vuln--;
+    if (s.weak > 0) s.weak--;
     if (s.rage > 0) s.rage--;
   }
   loseHpStatus(ent, n, kind) { if (!ent.alive) return; ent.hp -= n; this.events.push({ type: 'dmg', x: ent.x, y: ent.y, n, ent, kind }); if (ent.hp <= 0) this.onZero(ent, null, { [kind]: true }); }

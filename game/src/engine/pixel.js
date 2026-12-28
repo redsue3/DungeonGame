@@ -67,7 +67,10 @@ export class Pix {
 
   // 램프에서 밝기 v(0..1)를 디더링으로 고른다
   shadeAt(x, y, rp, v) {
-    v = Math.max(0, Math.min(0.999, v)); const f = v * (rp.length - 1); let i = Math.floor(f); const fr = f - i;
+    v = Math.max(0, Math.min(0.999, v));
+    // 셀 셰이딩(애니풍): 그늘·기본·빛 세 단계로 딱 끊고 디더링하지 않는다
+    if (this.cel) { const i = v < 0.4 ? 1 : v < 0.74 ? 3 : 4; return rp[Math.min(rp.length - 1, i + (v > 0.97 ? 1 : 0))]; }
+    const f = v * (rp.length - 1); let i = Math.floor(f); const fr = f - i;
     // 경계 근처(30~70%)만 디더링: 판 전체가 체크무늬가 되지 않게
     if (fr > 0.7 || (fr > 0.3 && (fr - 0.3) / 0.4 > bayer(x, y))) i++; return rp[Math.min(rp.length - 1, i)];
   }

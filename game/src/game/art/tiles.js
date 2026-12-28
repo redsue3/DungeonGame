@@ -10,7 +10,7 @@ const memo = (key, fn) => { if (!cache.has(key)) cache.set(key, fn()); return ca
 
 // 바닥 돌: 타일을 2~4개 판석으로 나누고, 판석마다 모서리를 깎아(베벨) 입체감, 노이즈 질감, 금, 이끼
 function floorPix(pal, v) {
-  const p = new Pix(S, S); const r = new RNG(`floor:${pal.name}:${v}`);
+  const p = new Pix(S, S); p.cel = true; const r = new RNG(`floor:${pal.name}:${v}`);
   p.fill(0, 0, S, S, pal.mortar[2]);
   const rects = []; const split = (x, y, w, h, d) => {
     if (d > 2 || (w < 22 && h < 22) || (d > 0 && r.chance(0.25))) { rects.push([x, y, w, h]); return; }
@@ -34,21 +34,21 @@ function floorPix(pal, v) {
 
 function wallFace(pal, v, kind = 'brick') {
   // 정면 벽: 위 8px는 벽 윗면 테두리, 아래는 벽돌. 3/4 시점(픽셀 던전과 같은 시점)
-  const p = new Pix(S, S); const r = new RNG(`wall:${pal.name}:${v}:${kind}`);
+  const p = new Pix(S, S); p.cel = true; const r = new RNG(`wall:${pal.name}:${v}:${kind}`);
   p.fill(0, 0, S, S, pal.mortar[1]);
   const camp = pal.name === 'camp';
   if (camp) { // 나무 말뚝 울타리
-    let x = 0; while (x < S) { const w = r.int(9, 13); p.rect(x, 6, w - 1, S - 6, M.wood, { v: 0.5 + r.float() * 0.1, bevel: 0.25, tex: 0.5, texScale: 1.6, gradX: 0.35, seed: r.int(0, 99) }); p.line(x + 2, 6 + r.int(4, 30), x + 2, S, M.wood[1]); x += w; }
+    let x = 0; while (x < S) { const w = r.int(9, 13); p.rect(x, 6, w - 1, S - 6, M.wood, { v: 0.5 + r.float() * 0.1, bevel: 0.25, tex: 0.225, texScale: 1.6, gradX: 0.35, seed: r.int(0, 99) }); p.line(x + 2, 6 + r.int(4, 30), x + 2, S, M.wood[1]); x += w; }
     p.rect(0, 20, S, 5, M.darkSteel, { v: 0.45, bevel: 0.2 });
   } else {
     const rows = 4, bh = Math.floor((S - 6) / rows);
     for (let row = 0; row < rows; row++) {
       const y0 = 6 + row * bh; let x = row % 2 ? -r.int(8, 14) : -r.int(0, 5);
-      while (x < S) { const w = r.int(13, 20); p.rect(x + 1, y0 + 1, w - 2, bh - 2, pal.wall, { v: 0.48 + r.float() * 0.14 - row * 0.03, bevel: 0.2, tex: 0.3, texScale: 3, seed: r.int(0, 99) }); x += w; }
+      while (x < S) { const w = r.int(13, 20); p.rect(x + 1, y0 + 1, w - 2, bh - 2, pal.wall, { v: 0.48 + r.float() * 0.14 - row * 0.03, bevel: 0.2, tex: 0.135, texScale: 3, seed: r.int(0, 99) }); x += w; }
     }
   }
   // 윗면 테두리(캡)
-  p.rect(0, 0, S, 7, pal.wallTop, { v: 0.75, bevel: 0.15, tex: 0.2 });
+  p.rect(0, 0, S, 7, pal.wallTop, { v: 0.75, bevel: 0.15, tex: 0.09 });
   for (let x = 0; x < S; x++) p.px(x, 7, pal.mortar[0]);
   // 아래로 갈수록 어둡게 (바닥과 만나는 곳)
   for (let y = S - 5; y < S; y++) for (let x = 0; x < S; x++) { const c = p.get(x, y); if (c && bayer(x, y) < (y - (S - 5)) / 6) p.px(x, y, mix(c, [0, 0, 0], 0.35)); }
@@ -63,7 +63,7 @@ function wallFace(pal, v, kind = 'brick') {
 
 // 벽 윗면 (아래가 벽인 벽). mask 비트: 1=위,2=오른쪽,4=아래,8=왼쪽 이 바닥 쪽(테두리를 그림)
 function wallTop(pal, mask, v) {
-  const p = new Pix(S, S); const r = new RNG(`top:${pal.name}:${v}`);
+  const p = new Pix(S, S); p.cel = true; const r = new RNG(`top:${pal.name}:${v}`);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const n = fbm(x / 5 + v * 7, y / 5, 3); p.px(x, y, pal.wallTop[n > 0.62 ? 2 : n > 0.4 ? 1 : 0]); }
   const edge = pal.wallTop[3], hi = pal.wallTop[4];
   if (mask & 1) { p.fill(0, 0, S, 3, edge); p.fill(0, 0, S, 1, hi); }
@@ -74,7 +74,7 @@ function wallTop(pal, mask, v) {
 }
 
 function waterPix(pal, frame, mask) {
-  const p = new Pix(S, S); const t = frame * 0.9;
+  const p = new Pix(S, S); p.cel = true; const t = frame * 0.9;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const n = fbm(x / 9 + t * 0.6, y / 6 + Math.sin(t + x / 13) * 0.3, 21, 3); const w = Math.sin((x * 0.25 + y * 0.6) + t * 2 + n * 4);
     let v = 0.35 + n * 0.25 + (w > 0.92 ? 0.3 : 0); const c = p.shadeAt(x, y, pal.water, v); p.px(x, y, c);
@@ -111,7 +111,7 @@ function doorPix(pal, open, arch) {
     return p;
   }
   p.rect(x0 - 4, top - 3, x1 - x0 + 8, S - top + 3, M.darkLeather, { v: 0.4, bevel: 0.2 });
-  for (let k = 0; k < 4; k++) p.rect(x0 + k * 8, top, 8, S - top, M.wood, { v: 0.5 + (k % 2) * 0.06, bevel: 0.22, tex: 0.45, texScale: 1.4, seed: k });
+  for (let k = 0; k < 4; k++) p.rect(x0 + k * 8, top, 8, S - top, M.wood, { v: 0.5 + (k % 2) * 0.06, bevel: 0.22, tex: 0.203, texScale: 1.4, seed: k });
   for (const yy of [top + 7, S - 12]) p.rect(x0, yy, x1 - x0, 4, M.darkSteel, { v: 0.55, bevel: 0.3 });
   p.ellipse(x1 - 7, (top + S) / 2 + 2, 2.5, 2.5, M.gold, { amb: 0.3 });
   return p;
@@ -132,7 +132,7 @@ function stairsPix(pal, down) {
 }
 
 function carpetPix(pal, v) {
-  const p = new Pix(S, S); const col = pal.name === 'vault' ? M.cloth : pal.name === 'crypt' ? M.clothPurple : M.cloth;
+  const p = new Pix(S, S); p.cel = true; const col = pal.name === 'vault' ? M.cloth : pal.name === 'crypt' ? M.clothPurple : M.cloth;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const pat = ((x + y) % 12 < 2 || (x - y + 120) % 12 < 2) ? 0.62 : 0.42; p.px(x, y, p.shadeAt(x, y, col, pat + (fbm(x / 3, y / 3, v) - 0.5) * 0.2)); }
   p.fill(0, 0, S, 3, M.gold[3]); p.fill(0, S - 3, S, 3, M.gold[2]);
   return p;
@@ -140,10 +140,10 @@ function carpetPix(pal, v) {
 
 // 높이가 있는 물체(기둥 등): 52×88로 그려 아래를 칸에 맞춘다
 function pillarPix(pal) {
-  const p = new Pix(S, 88); const base = pal.name === 'vault' ? M.gold : pal.wall;
+  const p = new Pix(S, 88); p.cel = true; const base = pal.name === 'vault' ? M.gold : pal.wall;
   p.ellipse(S / 2, 80, 20, 6, pal.mortar, { amb: 0.2, flat: 0.1 });
   p.rect(9, 70, 34, 10, base, { v: 0.5, bevel: 0.25 });
-  p.capsule(S / 2, 18, S / 2, 70, 13, 14, base, { tex: 0.25, texScale: 2.5 });
+  p.capsule(S / 2, 18, S / 2, 70, 13, 14, base, { tex: 0.113, texScale: 2.5 });
   for (let k = 0; k < 4; k++) p.line(S / 2 - 8 + k * 5, 20, S / 2 - 8 + k * 5, 68, base[1 + (k === 1 ? 2 : 0)]);
   p.rect(7, 8, 38, 10, base, { v: 0.62, bevel: 0.3 });
   p.outline(null, { inner: false });

@@ -56,7 +56,8 @@ function bonus(g, e) {
 function hit(g, e, dmg, opts = {}) {
   if (g.player.x !== e.x) e.facing = Math.sign(g.player.x - e.x);
   g.events.push({ type: 'attack', ent: e, tx: g.player.x, ty: g.player.y });
-  const dealt = g.damage(g.player, dmg + bonus(g, e), e, opts);
+  let total = dmg + bonus(g, e); if (e.status.weak > 0) total = Math.floor(total * 0.7);
+  const dealt = g.damage(g.player, total, e, opts);
   if (e.def.poison && dealt > 0) { const cur = g.player.status.poison || 0; if (cur < e.def.poison + 1) g.addStatus(g.player, 'poison', Math.min(e.def.poison, e.def.poison + 1 - cur)); }
   if (e.def.drain && dealt > 0) g.heal(e, dealt);
   return dealt;
@@ -111,7 +112,12 @@ function perceive(g, e) {
     return;
   }
   if (see) { if (st !== 'hunt' && st !== 'flee') { if (st === 'wander' && !g.rng.chance(0.75)) return; wake(g, e); } e.ai.lastSeen = [g.player.x, g.player.y]; e.ai.lost = 0; }
-  else if (st === 'hunt') { e.ai.lost++; if (e.ai.lost > 8) { e.ai.state = 'wander'; e.ai.wanderTo = null; } }
+  else if (st === 'hunt') {
+    // 놓쳐도 한동안은 발소리를 따라 끝까지 쫓아온다 (벽 뒤에 숨어 한 대씩 치기 방지)
+    e.ai.lost++;
+    if (e.ai.lost <= CFG.CHASE_TURNS) e.ai.lastSeen = [g.player.x, g.player.y];
+    else if (e.ai.lost > CFG.CHASE_TURNS + 6) { e.ai.state = 'wander'; e.ai.wanderTo = null; }
+  }
 }
 export function wake(g, e) {
   if (e.ai.state === 'hunt') return;
@@ -124,7 +130,7 @@ function wander(g, e) {
   // 호위는 대장을 따라다닌다
   if (e.ai.leader) { const L = g.enemies.find(o => o.id === e.ai.leader && o.alive); if (L) { if (cheb(e.x, e.y, L.x, L.y) > 2) stepToward(g, e, L.x, L.y); return; } }
   if (!e.ai.wanderTo || (e.x === e.ai.wanderTo[0] && e.y === e.ai.wanderTo[1]) || g.rng.chance(0.03)) { const rm = g.rng.pick(g.level.rooms); e.ai.wanderTo = g.rng.pick(rm.cells); }
-  if (g.rng.chance(0.75)) stepToward(g, e, e.ai.wanderTo[0], e.ai.wanderTo[1]);
+  if (g.rng.chance(0.85)) stepToward(g, e, e.ai.wanderTo[0], e.ai.wanderTo[1]);
 }
 
 // ───────── 행동 표 ─────────
@@ -236,8 +242,7 @@ function teleportAway(g, e, min, max) {
   if (!cells.length) return false; const [x, y] = g.rng.pick(cells); const fx = e.x, fy = e.y; e.x = x; e.y = y; g.events.push({ type: 'blink', ent: e, fx, fy, tx: e.x, ty: e.y }); return true;
 }
 function curse(g, e) {
-  const id = g.rng.chance(0.5) ? 'z_doubt' : 'z_rot'; g.run.deck.push(id);
-  if (g.combat.active) { const i = g.rng.int(0, g.combat.draw.length); g.combat.draw.splice(i, 0, id); }
+  const id = g.rng.chance(0.5) ? 'z_doubt' : 'z_rot'; g.addCardToDeck(id, 'draw');
   g.events.push({ type: 'proj', fx: e.x, fy: e.y, tx: g.player.x, ty: g.player.y, kind: 'curse' });
   g.say(`${j(e.def.name, '이가')} 저주를 걸었다 — 덱에 ${id === 'z_doubt' ? "'의심'이" : "'부패'가"} 섞였다`, 'bad');
 }
@@ -263,7 +268,7 @@ export function enemyTurn(g, e) {
   if (st === 'wander') { if (e.def.ai === 'ambusher' && [T.GRASS, T.WATER].includes(g.tile(e.x, e.y))) { e.ai.hidden = true; return; } wander(g, e); return; }
   if (st === 'flee' && e.def.ai !== 'thief') { if (!stepAway(g, e, g.player.x, g.player.y)) melee(g, e); return; }
   // 추적: 플레이어를 못 보면 마지막 위치로
-  if (st === 'hunt' && !sees(g, e) && e.ai.lastSeen && !(e.def.ai === 'phaser')) { const [lx, ly] = e.ai.lastSeen; if (e.x === lx && e.y === ly) { e.ai.lost += 2; return; } stepToward(g, e, lx, ly); return; }
+  if (st === 'hunt' && !sees(g, e) && e.ai.lastSeen && !(e.def.ai === 'phaser') && !adj(g, e)) { const [lx, ly] = e.ai.lastSeen; if (e.x === lx && e.y === ly) { e.ai.lost += 2; return; } stepToward(g, e, lx, ly); return; }
   (B[e.def.ai] || melee)(g, e);
 }
 
@@ -277,7 +282,8 @@ export function planIntent(g, e) {
   if (e.status.stun > 0) { e.intent = { icon: 'stun' }; return; }
   if (st === 'flee') { e.intent = { icon: 'flee' }; return; }
   const ai = e.def.ai; const b = bonus(g, e);
-  const d = [e.def.dmg[0] + b, e.def.dmg[1] + b];
+  const wk = (v) => e.status.weak > 0 ? Math.floor(v * 0.7) : v;
+  const d = [wk(e.def.dmg[0] + b), wk(e.def.dmg[1] + b)];
   if (adj(g, e)) e.intent = { icon: 'sword', dmg: d };
   else if ((ai === 'ranged' || ai === 'boss_necro' || ai === 'curser' || ai === 'boss_witch') && sees(g, e)) e.intent = { icon: 'bow', dmg: d };
   else if (ai === 'webber' && !(e.ai.cd.web > 1)) e.intent = { icon: 'web' };

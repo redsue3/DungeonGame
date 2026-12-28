@@ -57,6 +57,8 @@ export class WorldView {
         case 'card': sfx?.('card'); break;
         case 'reshuffle': sfx?.('shuffle'); break;
         case 'combat': sfx?.(ev.on ? 'combat' : 'calm'); break;
+        case 'xp': this.num(ev.x, ev.y, `경험치 +${ev.n}`, '#b89aff', 0.8); break;
+        case 'levelup': this.num(ev.x, ev.y, '레벨 업!', '#d0b8ff', 1.6); this.fx.push({ kind: 'ring', x: ev.x, y: ev.y, color: [190, 160, 255], t: 0, dur: 0.7 }); sfx?.('stairs'); break;
         case 'chest': this.puff(ev.x, ev.y, [255, 220, 120], 24); sfx?.('chest'); break;
         case 'floor': this.resetFloor(); break;
       }
@@ -150,9 +152,10 @@ export class WorldView {
       for (const [tx, ty] of g.torches) if (ty === y && tx >= x0 && tx <= x1 && seen(tx, ty)) ctx.drawImage(PropArt.torch(Math.floor(this.time * 8 + tx) % 4), tx * S, ty * S + 4);
       // 아이템
       for (const it of g.items) if (it.y === y && seen(it.x, it.y)) {
-        const px = it.x * S, py = it.y * S; const bob = Math.sin(this.time * 3 + it.x) * 2;
-        if (it.kind === 'gold') ctx.drawImage(PropArt.gold(), px, py + bob);
-        else if (it.kind === 'potion') ctx.drawImage(PropArt.potion(), px, py + bob);
+        const px = it.x * S, py = it.y * S; const bob = -6 + Math.sin(this.time * 3 + it.x) * 4;
+        if (it.kind === 'gold' || it.kind === 'potion') { // 아이템: 바닥에서 떠 있고 그림자가 진다
+          ctx.fillStyle = `rgba(0,0,0,${0.32 + bob * 0.01})`; ctx.beginPath(); ctx.ellipse(px + S / 2, py + S - 12, 14 + bob * 0.6, 5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.drawImage(it.kind === 'gold' ? PropArt.gold() : PropArt.potion(), px, py + bob); }
         else if (it.kind === 'chest') ctx.drawImage(PropArt.chest(!!it.opened), px, py);
         else if (it.kind === 'shrine') ctx.drawImage(PropArt.shrine(), px, py + S - 80);
       }
@@ -160,6 +163,7 @@ export class WorldView {
     }
     // 4) 조명
     this.drawLight(ctx, P, x0, y0, x1, y1);
+    this.drawItemMarks(ctx, S);
     // 5) 효과
     this.drawFx(ctx);
     ctx.restore();
@@ -202,10 +206,27 @@ export class WorldView {
     if ((v.facing || e.facing || 1) < 0) { ctx.translate(bx, 0); ctx.scale(-1, 1); ctx.drawImage(art.frames[frame], -size / 2, sy); }
     else ctx.drawImage(art.frames[frame], bx - size / 2, sy);
     ctx.restore();
-    if (e.block > 0 && e.alive) { ctx.strokeStyle = 'rgba(140,200,255,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(bx, by - size * 0.4, size * 0.3, size * 0.42, 0, 0, Math.PI * 2); ctx.stroke(); }
+    if (e.block > 0 && e.alive) { const pul = 0.5 + Math.sin(this.time * 4) * 0.12; ctx.save(); ctx.globalCompositeOperation = 'lighter'; const gr = ctx.createRadialGradient(bx, by - size * 0.4, size * 0.15, bx, by - size * 0.4, size * 0.44); gr.addColorStop(0, 'rgba(90,160,255,0)'); gr.addColorStop(0.8, `rgba(110,180,255,${0.18 * pul})`); gr.addColorStop(1, `rgba(170,220,255,${0.5 * pul})`); ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(bx, by - size * 0.4, size * 0.34, size * 0.46, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
     void g;
   }
 
+  // 조명 위에 그리는 표시: 아이템은 반짝임과 빛 테두리, 쓸 수 있는 구조물은 위에 뜨는 표식
+  drawItemMarks(ctx, S) {
+    const g = this.g; ctx.save();
+    for (const it of g.items) {
+      if (!g.isVisible(it.x, it.y)) continue; const cx = it.x * S + S / 2, cy = it.y * S + S / 2; const t = this.time + it.x * 0.7 + it.y * 0.3;
+      if (it.kind === 'gold' || it.kind === 'potion') {
+        const col = it.kind === 'gold' ? '255,214,90' : '255,120,160';
+        ctx.globalCompositeOperation = 'lighter'; const gr = ctx.createRadialGradient(cx, cy, 2, cx, cy, S * 0.55); gr.addColorStop(0, `rgba(${col},${0.32 + Math.sin(t * 4) * 0.08})`); gr.addColorStop(1, `rgba(${col},0)`); ctx.fillStyle = gr; ctx.fillRect(cx - S, cy - S, S * 2, S * 2);
+        for (let k = 0; k < 3; k++) { const ph = (t * 0.9 + k / 3) % 1; const a = Math.sin(ph * Math.PI); const sx = cx + Math.cos(k * 2.1 + it.x) * S * 0.32, sy = cy - 6 - ph * 22 + Math.sin(k * 1.7) * 8; ctx.fillStyle = `rgba(255,255,230,${a * 0.95})`; ctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 4, 2, 8); ctx.fillRect(Math.round(sx) - 4, Math.round(sy) - 1, 8, 2); }
+        ctx.globalCompositeOperation = 'source-over';
+      } else if ((it.kind === 'chest' && !it.opened) || (it.kind === 'shrine' && !it.used)) {
+        const y = it.y * S - (it.kind === 'shrine' ? 46 : 8) + Math.sin(t * 3) * 4; ctx.fillStyle = 'rgba(10,8,14,0.75)'; ctx.beginPath(); ctx.arc(cx, y, 11, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = it.kind === 'chest' ? '#ffb84a' : '#c08aff'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('E', cx, y + 5); ctx.textAlign = 'left';
+      }
+    }
+    ctx.restore();
+  }
   drawLight(ctx, P, x0, y0, x1, y1) {
     const g = this.g, L = g.level; const lw = x1 - x0 + 1, lh = y1 - y0 + 1; if (lw <= 0 || lh <= 0) return;
     if (this.light.width !== lw || this.light.height !== lh) { this.light.width = lw; this.light.height = lh; }
@@ -260,12 +281,13 @@ export class WorldView {
   drawHeads(ctx, W, H, ui) {
     const g = this.g; const z = this.zoom;
     ctx.save(); ctx.textAlign = 'center';
+    { const pl = g.player; if (pl.block > 0) { const v = this.V(pl); const size = creatureFrames(g.run.cls).size; const sx = (v.x + S / 2 - this.cam.x) * z + W / 2, sy = (v.y + S - size - 4 - this.cam.y) * z + H / 2; shieldBadge(ctx, sx - 13, sy - 14, 26, pl.block); } }
     for (const e of g.enemies) {
       if (!e.alive || !g.isVisible(e.x, e.y) || e.ai.state === 'disguised' || (e.ai.hidden && e.ai.state !== 'hunt')) continue;
       const v = this.V(e); const size = creatureFrames(e.type).size;
       const [sx, sy] = [(v.x + S / 2 - this.cam.x) * z + W / 2, (v.y + S - size - 4 - this.cam.y) * z + H / 2];
       // 체력바
-      if (e.hp < e.maxHp || e.ai.state === 'hunt' || e.rare) { const bw = Math.max(40, size * 0.6) * z; ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(sx - bw / 2 - 1, sy - 1, bw + 2, 7); ctx.fillStyle = e.rare ? '#ffcf4a' : '#e04848'; ctx.fillRect(sx - bw / 2, sy, bw * Math.max(0, e.hp / e.maxHp), 5); if (e.block > 0) { ctx.fillStyle = '#8ec8ff'; ctx.fillRect(sx - bw / 2, sy + 5, Math.min(bw, bw * e.block / e.maxHp * 2), 2); } }
+      if (e.hp < e.maxHp || e.ai.state === 'hunt' || e.rare) { const bw = Math.max(40, size * 0.6) * z; ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(sx - bw / 2 - 1, sy - 1, bw + 2, 7); ctx.fillStyle = e.rare ? '#ffcf4a' : '#e04848'; ctx.fillRect(sx - bw / 2, sy, bw * Math.max(0, e.hp / e.maxHp), 5); } if (e.block > 0 && e.alive) { const bw = Math.max(40, size * 0.6) * z; shieldBadge(ctx, sx - bw / 2 - 22, sy - 8, 20, e.block); }
       // 의도
       if (e.intent?.icon) { const ic = IconArt(e.intent.icon); const iy = sy - 30; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, sx - 16, iy, 32, 32); if (e.intent.dmg) { ctx.font = 'bold 15px "Malgun Gothic", sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; const t = `${e.intent.dmg[0]}-${e.intent.dmg[1]}`; ctx.strokeText(t, sx + 30, iy + 22); ctx.fillStyle = e.intent.danger ? '#ff6a5a' : '#ffe6c0'; ctx.fillText(t, sx + 30, iy + 22); } }
       if (e.rare || e.boss) { ctx.font = 'bold 14px "Malgun Gothic", sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(e.def.name, sx, sy + 22); ctx.fillStyle = e.boss ? '#ff8a7a' : '#ffd86a'; ctx.fillText(e.def.name, sx, sy + 22); }
@@ -277,4 +299,10 @@ export class WorldView {
     const gr = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.55)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
     void ui;
   }
+}
+
+function shieldBadge(ctx, x, y, s, n) {
+  ctx.save(); ctx.beginPath(); ctx.moveTo(x + s / 2, y); ctx.lineTo(x + s, y + s * 0.18); ctx.lineTo(x + s * 0.9, y + s * 0.64); ctx.lineTo(x + s / 2, y + s); ctx.lineTo(x + s * 0.1, y + s * 0.64); ctx.lineTo(x, y + s * 0.18); ctx.closePath();
+  ctx.fillStyle = '#3a7ad8'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#d8ecff'; ctx.stroke();
+  ctx.textAlign = 'center'; ctx.font = `bold ${Math.round(s * 0.55)}px sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText(n, x + s / 2, y + s * 0.66); ctx.restore();
 }
