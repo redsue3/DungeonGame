@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>황금 곳간 — 테스트 버전</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #050407; overflow: hidden; }
+  canvas { display: block; image-rendering: pixelated; cursor: crosshair; }
+  #err { position: fixed; left: 8px; bottom: 8px; color: #ff8080; font: 13px monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="err"></div>
+<script type="module">
+  const errs = new Set(); const show = (m) => { if (errs.has(m)) return; errs.add(m); document.getElementById('err').textContent += m + '\n'; };
+  window.addEventListener('error', (e) => show(`${e.message} @ ${e.filename}:${e.lineno}`));
+  window.addEventListener('unhandledrejection', (e) => show(`${e.reason?.stack || e.reason}`));
+  import { App } from './src/game/ui.js';
+  window.app = new App(document.getElementById('cv'));
+</script>
+</body>
+</html>

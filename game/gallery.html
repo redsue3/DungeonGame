@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>그림 미리보기</title>
+<style>body{margin:0;background:#141018;color:#e8dcc8;font:14px "Malgun Gothic",sans-serif}canvas{image-rendering:pixelated;display:block}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+import { creatureFrames, FRAMES } from './src/game/art/creatures.js';
+import { TileArt } from './src/game/art/tiles.js';
+import { ENEMIES } from './src/game/data/enemies.js';
+const ids = ['warrior','rogue','mage','paladin', ...Object.keys(ENEMIES)];
+const Z = +(new URLSearchParams(location.search).get('z') || 2);
+const only = new URLSearchParams(location.search).get('only');
+const list = only ? ids.filter(i => only.split(',').includes(i)) : ids;
+const cols = 6; const cell = 136 * Z / 2 + 20;
+const tilesH = 5 * (52 * Z + 30);
+const c = document.getElementById('c'); c.width = cols * cell + 40; c.height = Math.ceil(list.length / cols) * (cell + 24) + tilesH + 40;
+const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.fillStyle = '#141018'; x.fillRect(0, 0, c.width, c.height);
+x.font = '14px "Malgun Gothic"';
+list.forEach((id, i) => { const a = creatureFrames(id); const px = 20 + (i % cols) * cell, py = 20 + Math.floor(i / cols) * (cell + 24);
+  const s = a.size * Z / 2; x.fillStyle = '#211a28'; x.fillRect(px, py, cell - 10, cell - 10); x.drawImage(a.frames.idle0, px + (cell - 10 - s) / 2, py + (cell - 10 - s), s, s);
+  x.fillStyle = '#e8dcc8'; x.fillText(ENEMIES[id]?.name || id, px, py + cell + 6); });
+let ty = 40 + Math.ceil(list.length / cols) * (cell + 24);
+for (const pal of ['sewer','camp','crypt','cursed','vault']) { let tx = 20; const T = 52 * Z;
+  const draw = (cv) => { x.drawImage(cv, tx, ty, cv.width * Z, cv.height * Z); tx += cv.width * Z + 6; };
+  draw(TileArt.floor(pal, 1, 1)); draw(TileArt.floor(pal, 2, 7)); draw(TileArt.wallFace(pal, 1, 1)); draw(TileArt.wallFace(pal, 3, 2)); draw(TileArt.wallTop(pal, 5, 1, 1)); draw(TileArt.water(pal, 0, 1)); draw(TileArt.grass(pal, 1, 1, false)); draw(TileArt.door(pal, false, false)); draw(TileArt.stairs(pal, true));
+  x.fillText(pal, 20, ty - 4); ty += T + 30; }
+document.title = 'ready';
+</script></body></html>
