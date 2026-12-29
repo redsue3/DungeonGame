@@ -159,6 +159,7 @@ export class WorldView {
           ctx.drawImage(it.kind === 'gold' ? PropArt.gold() : PropArt.potion(), px, py + bob); }
         else if (it.kind === 'chest') ctx.drawImage(PropArt.chest(!!it.opened), px, py);
         else if (it.kind === 'shrine') ctx.drawImage(PropArt.shrine(), px, py + S - 80);
+        else if (it.kind === 'shop') ctx.drawImage(PropArt.shop(), px, py + S - 80);
       }
       for (const e of byRow.get(y) || []) this.drawEnt(ctx, e);
     }

@@ -1,4 +1,4 @@
-// 상황에 맞춰 한 번씩만 뜨는 안내. 본 안내는 이 PC(localStorage)에 기억한다.
+// 상황에 맞춰 판(한 게임)마다 한 번씩만 뜨는 안내. '모두 끄기'만 이 PC(localStorage)에 기억한다. 다시 보려면 H.
 const KEY = 'dg.tips.v1';
 const TIPS = {
   move: '방향키·WASD로 걷거나, 가고 싶은 칸을 클릭하세요. 걷기·쉬기·카드 모두 한 턴입니다.',
@@ -14,13 +14,14 @@ const TIPS = {
   help: '조작이 헷갈리면 H를 누르세요. 이 안내는 오른쪽 X로 끌 수 있습니다.',
 };
 export class Tutorial {
-  constructor() { this.cur = null; let d = {}; try { d = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* 저장소 없음 */ } this.done = d.done || {}; this.off = !!d.off; }
-  save() { try { localStorage.setItem(KEY, JSON.stringify({ done: this.done, off: this.off })); } catch { /* 무시 */ } }
+  constructor() { this.cur = null; let d = {}; try { d = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* 저장소 없음 */ } this.done = {}; this.off = !!d.off; }
+  reset() { this.done = {}; this.cur = null; }
+  save() { try { localStorage.setItem(KEY, JSON.stringify({ off: this.off })); } catch { /* 무시 */ } }
   seen(id) { return !!this.done[id] || this.off; }
   show(id, turn = 0) { if (this.off || this.done[id] || (this.cur && this.cur.id === id)) return; if (this.cur && id !== 'charge') return; this.cur = { id, text: TIPS[id], at: turn }; this.done[id] = true; this.save(); }
   check(g) {
     if (this.off) return; const p = g.player, t = g.run.turns;
-    if (this.cur && t - this.cur.at >= (this.cur.id === 'cards' ? 14 : 9)) this.cur = null;
+    if (this.cur && t - this.cur.at >= (this.cur.id === 'cards' ? 12 : 7)) this.cur = null;
     const vis = (it) => g.isVisible(it.x, it.y);
     if (g.pendingReward) this.show('reward', t);
     else if (g.combat.active) this.show('combat', t);

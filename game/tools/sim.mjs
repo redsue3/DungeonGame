@@ -13,6 +13,7 @@ function botStep(g) {
   const p = g.player, c = g.combat;
   if (g.pendingReward) { const R = g.pendingReward;
     if (R.kind === 'shrine') g.resolveReward({ pray: true });
+    else if (R.kind === 'shop') g.resolveReward(null);
     else { const weak = g.run.deck.find(id => ['z_doubt', 'z_rot', 'w_defend', 'r_roll', 'm_ward'].includes(id)); g.resolveReward(R.canRemove && weak ? { removeInstead: weak, relic: R.relics?.[0] } : { card: R.cards?.[0], relic: R.relics?.[0] }); }
     return true; }
   const foes = g.enemies.filter(e => e.alive && (e.ai.state === 'hunt' || e.ai.state === 'flee') && g.isVisible(e.x, e.y));

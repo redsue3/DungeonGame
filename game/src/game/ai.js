@@ -57,7 +57,7 @@ function hit(g, e, dmg, opts = {}) {
   if (!e.alive) return 0;
   if (g.player.x !== e.x) e.facing = Math.sign(g.player.x - e.x);
   g.events.push({ type: 'attack', ent: e, tx: g.player.x, ty: g.player.y });
-  let total = dmg + bonus(g, e); if (e.status.weak > 0) total = Math.floor(total * 0.7);
+  let total = Math.max(1, Math.round((dmg + bonus(g, e)) * CFG.ENEMY_DMG_MULT)); if (e.status.weak > 0) total = Math.floor(total * 0.7);
   const dealt = g.damage(g.player, total, e, opts);
   if (e.def.poison && dealt > 0) { const cur = g.player.status.poison || 0; if (cur < e.def.poison + 1) g.addStatus(g.player, 'poison', Math.min(e.def.poison, e.def.poison + 1 - cur)); }
   if (e.def.drain && dealt > 0) g.heal(e, dealt);
