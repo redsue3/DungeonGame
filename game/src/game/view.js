@@ -6,6 +6,8 @@ import { TileArt } from './art/tiles.js';
 import { PropArt, IconArt } from './art/props.js';
 import { creatureFrames } from './art/creatures.js';
 import { sdFrame, clipInfo } from './art/sd.js';
+import { Ground } from './art/ground.js';
+const GROUND_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('ground') !== '0';
 import { CARDS } from './data/cards.js';
 import { palette } from './art/palettes.js';
 import { hash2 } from '../engine/rng.js';
@@ -32,7 +34,7 @@ function cardClip(card, cls, alt) {
 
 export class WorldView {
   constructor(game) {
-    this.g = game; this.vis = new Map(); this.fx = []; this.nums = []; this.shake = 0; this.time = 0;
+    this.g = game; this.ground = new Ground(); this.vis = new Map(); this.fx = []; this.nums = []; this.shake = 0; this.time = 0;
     this.cam = { x: 0, y: 0, init: false }; this.zoom = 1;
     this.light = document.createElement('canvas'); this.lctx = this.light.getContext('2d');
     this.flash = new Map(); this.alerts = [];
@@ -152,7 +154,7 @@ export class WorldView {
       switch (t) {
         case T.FLOOR: case T.PILLAR: ctx.drawImage(TileArt.floor(pal, x, y), px, py); if (L.deco[I(x, y)]) ctx.drawImage(PropArt.deco(pal, L.deco[I(x, y)]), px, py); break;
         case T.WATER: { let m = 0; if (g.tile(x, y - 1) !== T.WATER) m |= 1; if (g.tile(x + 1, y) !== T.WATER) m |= 2; if (g.tile(x, y + 1) !== T.WATER) m |= 4; if (g.tile(x - 1, y) !== T.WATER) m |= 8; ctx.drawImage(TileArt.water(pal, wf, m), px, py); break; }
-        case T.GRASS: ctx.drawImage(TileArt.grass(pal, x, y, !!g.trampled[I(x, y)]), px, py); break;
+        case T.GRASS: ctx.drawImage(GROUND_ON ? TileArt.floor(pal, x, y) : TileArt.grass(pal, x, y, !!g.trampled[I(x, y)]), px, py); break;
         case T.CARPET: ctx.drawImage(TileArt.carpet(pal, x, y), px, py); break;
         case T.ENTRANCE: ctx.drawImage(TileArt.stairs(pal, false), px, py); break;
         case T.EXIT: ctx.drawImage(TileArt.stairs(pal, true), px, py); break;
@@ -161,6 +163,8 @@ export class WorldView {
       // 벽 바로 아래 바닥은 그늘
       if (!isWall(x, y) && isWall(x, y - 1)) { const gr = ctx.createLinearGradient(0, py, 0, py + 18); gr.addColorStop(0, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(px, py, S, 18); }
     }
+    // 1-2) 맵 전체 좌표 노이즈로 이끼·얼룩·금·그늘·수풀 덧칠
+    if (GROUND_ON) this.ground.draw(ctx, g, P, x0, y0, x1, y1, seen);
     // 2) 바닥 위 표시: 예고 공격, 사거리, 경로
     this.drawOverlays(ctx, ui);
     // 3) 줄마다 벽 → 물건 → 캐릭터
