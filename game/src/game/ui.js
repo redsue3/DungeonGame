@@ -5,6 +5,8 @@ import { cardText } from './data/cards.js';
 import { WorldView } from './view.js';
 import { IconArt } from './art/props.js';
 import { creatureFrames } from './art/creatures.js';
+import { sdLegacy } from './art/sd.js';
+const heroArt = (k) => (CLASSES[k] ? sdLegacy(k) : creatureFrames(k));
 import { cheb, DIRS8 } from '../engine/path.js';
 import { Sfx } from '../engine/audio.js';
 import { j } from './josa.js';
@@ -177,7 +179,7 @@ export class App {
     // 왼쪽 위: 초상 + 체력
     ctx.save();
     rr(ctx, 12, 12, 360, 104, 10); ctx.fillStyle = 'rgba(14,10,18,0.82)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,220,160,0.25)'; ctx.stroke();
-    const art = creatureFrames(g.run.cls); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(art.frames['idle' + (Math.floor(this.view.time / 0.24) % 4)], 10, 18, 88, 88); ctx.imageSmoothingEnabled = false;
+    const art = heroArt(g.run.cls); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(art.frames['idle' + (Math.floor(this.view.time / 0.24) % 4)], 10, 18, 88, 88); ctx.imageSmoothingEnabled = false;
     ctx.font = `bold 17px ${FONT}`; ctx.fillStyle = '#ffe6c0'; ctx.fillText(`${C.hero} · ${C.name}  Lv.${g.run.level}`, 100, 36);
     const bw = 250; ctx.fillStyle = '#2a0e10'; ctx.fillRect(100, 46, bw, 18); ctx.fillStyle = '#d94040'; ctx.fillRect(100, 46, bw * Math.max(0, p.hp / p.maxHp), 18);
     ctx.font = `bold 14px ${FONT}`; ctx.fillStyle = '#fff'; ctx.fillText(`체력 ${p.hp} / ${p.maxHp}`, 106, 60);
@@ -419,8 +421,8 @@ export class App {
     const keys = Object.keys(CLASSES); const cw = 220, ch = 300; const x0 = W / 2 - (keys.length * (cw + 20) - 20) / 2; const y0 = H * 0.3;
     keys.forEach((k, i) => { const C = CLASSES[k]; const x = x0 + i * (cw + 20); const sel = this.titleSel === k; const hov = this.hit(x, y0, cw, ch);
       rr(ctx, x, y0 - (sel ? 10 : 0), cw, ch, 14); ctx.fillStyle = sel ? 'rgba(80,50,30,0.9)' : 'rgba(30,22,34,0.85)'; ctx.fill(); ctx.strokeStyle = sel ? '#ffd890' : hov ? '#c8a060' : 'rgba(255,255,255,0.15)'; ctx.lineWidth = sel ? 3 : 1.5; ctx.stroke();
-      if (this.isLocked(k)) { ctx.save(); ctx.globalAlpha = 0.25; ctx.drawImage(creatureFrames(k).frames.idle0, x + cw / 2 - 80, y0 + 10, 160, 160); ctx.restore(); ctx.font = `bold 20px ${FONT}`; ctx.fillStyle = '#8a7a68'; ctx.fillText(`🔒 ${C.name}`, x + cw / 2, y0 + 196); ctx.font = `13px ${FONT}`; wrap(ctx, C.unlock?.text || '', cw - 24).forEach((l, jj) => ctx.fillText(l, x + cw / 2, y0 + 226 + jj * 18)); this.buttons.push({ x, y: y0, w: cw, h: ch, fn: () => {} }); return; }
-      const art = creatureFrames(k); ctx.imageSmoothingEnabled = false; const fr = sel ? 'walk' + (Math.floor(this._tt / 0.09) % 8) : 'idle' + (Math.floor(this._tt / 0.24) % 4); ctx.drawImage(art.frames[fr], x + cw / 2 - 80, y0 + 10 - (sel ? 10 : 0), 160, 160);
+      if (this.isLocked(k)) { ctx.save(); ctx.globalAlpha = 0.25; ctx.drawImage(heroArt(k).frames.idle0, x + cw / 2 - 80, y0 + 10, 160, 160); ctx.restore(); ctx.font = `bold 20px ${FONT}`; ctx.fillStyle = '#8a7a68'; ctx.fillText(`🔒 ${C.name}`, x + cw / 2, y0 + 196); ctx.font = `13px ${FONT}`; wrap(ctx, C.unlock?.text || '', cw - 24).forEach((l, jj) => ctx.fillText(l, x + cw / 2, y0 + 226 + jj * 18)); this.buttons.push({ x, y: y0, w: cw, h: ch, fn: () => {} }); return; }
+      const art = heroArt(k); ctx.imageSmoothingEnabled = true; const fr = sel ? 'walk' + (Math.floor(this._tt / 0.09) % 8) : 'idle' + (Math.floor(this._tt / 0.24) % 4); ctx.drawImage(art.frames[fr], x + cw / 2 - 80, y0 + 10 - (sel ? 10 : 0), 160, 160);
       ctx.font = `bold 20px ${FONT}`; ctx.fillStyle = '#ffe6c0'; ctx.fillText(`${C.hero} · ${C.name}`, x + cw / 2, y0 + 196 - (sel ? 10 : 0)); ctx.font = `13px ${FONT}`; ctx.fillStyle = '#c8b8a0'; ctx.fillText(`체력 ${C.hp} · 손패 ${C.hand}장 · 덱 ${C.deck.length}장`, x + cw / 2, y0 + 220 - (sel ? 10 : 0));
       wrap(ctx, C.blurb, cw - 24).forEach((l, j) => ctx.fillText(l, x + cw / 2, y0 + 246 + j * 18 - (sel ? 10 : 0)));
       this.buttons.push({ x, y: y0, w: cw, h: ch, fn: () => { if (this.titleSel === k) this.start(k); else this.titleSel = k; } }); });

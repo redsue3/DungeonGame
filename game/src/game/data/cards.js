@@ -35,7 +35,7 @@ export const ARCHES = {
 };
 
 export const CARDS = {
-  // ═════ 전사 가론 ═════
+  // ═════ 전사 가레나 ═════
   // 시작: 일격 4 · 방어 4 · 돌진 베기 1
   w_strike:   { name: '일격', cost: 1, type: 'atk', rarity: 'start', cls: 'warrior', target: 'enemy', range: 1, fx: { dmg: 7 } },
   w_defend:   { name: '방어', cost: 1, type: 'def', rarity: 'start', cls: 'warrior', target: 'self', fx: { block: 7 } },

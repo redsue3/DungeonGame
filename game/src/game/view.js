@@ -5,11 +5,30 @@ import { T } from './levelgen.js';
 import { TileArt } from './art/tiles.js';
 import { PropArt, IconArt } from './art/props.js';
 import { creatureFrames } from './art/creatures.js';
+import { sdFrame, clipInfo } from './art/sd.js';
+import { CARDS } from './data/cards.js';
 import { palette } from './art/palettes.js';
 import { hash2 } from '../engine/rng.js';
 
 const S = CFG.TILE;
 const ease = (t) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+// 주인공 모션 우선순위: 더 중요한 동작이 재생 중이면 덜 중요한 동작은 끼어들지 않는다
+const PRIO = { death: 10, hurt_heavy: 8, hurt_mid: 6, drink: 6, pray: 6, atk1: 5, atk2: 5, atk_heavy: 5, atk_aoe: 5, atk_throw: 5, atk_special: 5, defend: 5, power: 5, heal: 4, hurt_light: 4, block_hit: 4, dash: 4, blink_in: 4, open: 4, levelup: 4 };
+// 카드에 맞는 주인공 동작
+function cardClip(card, cls, alt) {
+  const f = card.fx || {};
+  if (card.type === 'curse') return 'sad';
+  if (card.type === 'power') return 'power';
+  if (f.heal && !f.dmg) return 'heal';
+  if (f.dash || f.blink) return f.dmg != null ? 'atk_special' : 'dash';
+  if (card.type === 'def' || (f.block && f.dmg == null && !f.aoe)) return 'defend';
+  if (f.mark || f.freeze || f.sanctify || f.trap || f.lure || f.mom) return 'atk_special';
+  if (card.target === 'self' && (f.aoe || f.dmg != null)) return 'atk_aoe';
+  if (f.dmg != null && f.dmg >= 12) return 'atk_heavy';
+  if ((card.range || 1) > 1) return cls === 'mage' ? (f.burn ? 'atk2' : 'atk1') : 'atk_throw';
+  if (f.dmg != null || f.blockDmg) return alt ? 'atk2' : 'atk1';
+  return 'power';
+}
 
 export class WorldView {
   constructor(game) {
@@ -24,7 +43,13 @@ export class WorldView {
     if (!v) { v = { x: ent.x * S, y: ent.y * S, q: [], lunge: null, hurt: 0, phase: hash2(ent.id, 7) * 6, dead: 0, alpha: 1, walkT: 0, facing: ent.facing || 1 }; this.vis.set(ent.id, v); }
     return v;
   }
-  busy() { const v = this.vis.get(this.g.player.id); return !!(v && (v.q.length || v.lunge)) || this.fx.some(f => f.block && f.t < f.dur); }
+  // 키를 누르고 있으면 걸음이 거의 끝날 때 다음 걸음을 받아, 멈췄다 가는 느낌 없이 이어 걷는다
+  busy() { const v = this.vis.get(this.g.player.id); if (!v) return false; const s = v.q[0]; const walking = v.q.length > 1 || (s && (s.t || 0) < s.dur * 0.8); return walking || !!v.lunge || this.fx.some(f => f.block && f.t < f.dur); }
+  pose(ent, name) {
+    if (!ent || ent.kind !== 'player') return; const v = this.V(ent); const cur = v.clip && v.clip.t < v.clip.dur ? v.clip : null;
+    if (cur && cur.name === 'death') return; if (cur && (PRIO[cur.name] || 3) > (PRIO[name] || 3) && cur.t < cur.dur * 0.7) return;
+    v.clip = { name, t: 0, dur: clipInfo(name, this.g.run.cls).dur }; v.idle = 0;
+  }
 
   // 규칙 쪽 이벤트를 애니메이션으로
   consume(events, sfx) {
@@ -33,17 +58,18 @@ export class WorldView {
       const isPlayer = ev.ent && ev.ent.kind === 'player';
       const delay = isPlayer ? 0 : 0.06;
       switch (ev.type) {
-        case 'move': { const v = this.V(ev.ent); v.q.push({ x: ev.tx * S, y: ev.ty * S, dur: ev.dash ? 0.06 : ev.knock ? 0.08 : 0.11, delay, hop: !ev.knock && !ev.dash }); if (ev.tx !== ev.fx) v.facing = Math.sign(ev.tx - ev.fx); if (isPlayer) sfx?.('step'); break; }
-        case 'blink': { const v = this.V(ev.ent); v.q = []; this.puff(ev.fx, ev.fy, [180, 140, 255], 14); v.x = ev.tx * S; v.y = ev.ty * S; this.puff(ev.tx, ev.ty, [180, 140, 255], 14); sfx?.('blink'); break; }
-        case 'attack': { const v = this.V(ev.ent); v.lunge = { dx: Math.sign(ev.tx - ev.ent.x), dy: Math.sign(ev.ty - ev.ent.y), t: -(v.q.length * 0.1) - delay, dur: 0.28 }; if (ev.tx !== ev.ent.x) v.facing = Math.sign(ev.tx - ev.ent.x); sfx?.(isPlayer ? 'swing' : 'enemyHit'); break; }
+        case 'move': { const v = this.V(ev.ent); if (isPlayer) { v.q.push({ x: ev.tx * S, y: ev.ty * S, dur: ev.dash ? 0.1 : ev.knock ? 0.1 : 0.19, delay: 0, hop: false, linear: !ev.dash && !ev.knock }); if (ev.dash) this.pose(ev.ent, 'dash'); if (ev.knock) this.pose(ev.ent, 'hurt_mid'); } else v.q.push({ x: ev.tx * S, y: ev.ty * S, dur: ev.dash ? 0.06 : ev.knock ? 0.08 : 0.11, delay, hop: !ev.knock && !ev.dash }); if (ev.tx !== ev.fx) v.facing = Math.sign(ev.tx - ev.fx); if (isPlayer) sfx?.('step'); break; }
+        case 'blink': { const v = this.V(ev.ent); v.q = []; this.pose(ev.ent, 'blink_in'); this.puff(ev.fx, ev.fy, [180, 140, 255], 14); v.x = ev.tx * S; v.y = ev.ty * S; this.puff(ev.tx, ev.ty, [180, 140, 255], 14); sfx?.('blink'); break; }
+        case 'attack': { const v = this.V(ev.ent); if (isPlayer && !byEnt.get('card')) this.pose(ev.ent, 'kick'); v.lunge = { dx: Math.sign(ev.tx - ev.ent.x), dy: Math.sign(ev.ty - ev.ent.y), t: -(v.q.length * 0.1) - delay, dur: 0.28 }; if (ev.tx !== ev.ent.x) v.facing = Math.sign(ev.tx - ev.ent.x); sfx?.(isPlayer ? 'swing' : 'enemyHit'); break; }
         case 'dmg': { if (ev.n > 0 || ev.blocked > 0) { this.num(ev.x, ev.y, ev.n > 0 ? `-${ev.n}` : `막음 ${ev.blocked}`, ev.kind === 'poison' ? '#7be05a' : ev.kind === 'burn' ? '#ff9a3c' : ev.ent?.kind === 'player' ? '#ff5a5a' : (ev.crit ? '#ffe066' : '#ffffff'), ev.crit ? 1.5 : 1); }
-          if (ev.ent) { const v = this.V(ev.ent); v.hurt = 0.3; } if (ev.n > 0 && !ev.kind) this.sparks(ev.x, ev.y, ev.ent?.kind === 'player' ? [255, 60, 60] : [255, 230, 200], 8);
+          if (ev.ent) { const v = this.V(ev.ent); v.hurt = 0.3; v.hurtN = ev.n; v.hurtBig = ev.n >= ev.ent.maxHp * 0.12 || ev.crit; v.hurtLight = ev.n <= ev.ent.maxHp * 0.06; if (v.hurtBig) v.hurt = 0.45; v.hurtDir = Math.sign(ev.ent.x - this.g.player.x) || -(ev.ent.facing || 1); }
+          if (ev.ent?.kind === 'player') { const mh = ev.ent.maxHp; this.pose(ev.ent, ev.kind === 'poison' ? 'poisoned' : ev.kind === 'burn' ? 'burning' : ev.n <= 0 ? (ev.blocked > 0 ? 'block_hit' : 'hurt_light') : ev.n >= mh * 0.15 ? 'hurt_heavy' : (ev.blocked > 0 || ev.n >= mh * 0.06) ? 'hurt_mid' : 'hurt_light'); } if (ev.n > 0 && !ev.kind) this.sparks(ev.x, ev.y, ev.ent?.kind === 'player' ? [255, 60, 60] : [255, 230, 200], 8);
           if (ev.ent?.kind === 'player' && ev.n > 0) { this.shake = Math.max(this.shake, Math.min(10, 2 + ev.n * 0.5)); sfx?.('hurt'); } else if (ev.n > 0) sfx?.('hit'); break; }
-        case 'heal': this.num(ev.x, ev.y, `+${ev.n}`, '#7dff9a'); this.puff(ev.x, ev.y, [120, 255, 160], 10); sfx?.('heal'); break;
+        case 'heal': if (ev.x === this.g.player.x && ev.y === this.g.player.y) this.pose(this.g.player, 'heal'); this.num(ev.x, ev.y, `+${ev.n}`, '#7dff9a'); this.puff(ev.x, ev.y, [120, 255, 160], 10); sfx?.('heal'); break;
         case 'block': this.num(ev.x, ev.y, `방어 +${ev.n}`, '#8ec8ff', 0.9); sfx?.('block'); break;
-        case 'status': { const nm = { poison: '독', burn: '화상', root: '속박', stun: '기절', mark: '표식', frozen: '빙결', str: '힘 +', weak: '약화', vuln: '취약' }[ev.k]; if (nm) this.num(ev.x, ev.y, `${nm}${ev.k === 'str' ? '' : ' '}${ev.n}`, ev.k === 'frozen' ? '#9ad8ff' : ev.k === 'mark' ? '#ff7a7a' : '#d0a0ff', 0.85); break; }
+        case 'status': { if (ev.x === this.g.player.x && ev.y === this.g.player.y && this.g.player.alive) { const c = { root: 'rooted', stun: 'stunned', weak: 'weak', vuln: 'weak' }[ev.k]; if (c) this.pose(this.g.player, c); } const nm = { poison: '독', burn: '화상', root: '속박', stun: '기절', mark: '표식', frozen: '빙결', str: '힘 +', weak: '약화', vuln: '취약' }[ev.k]; if (nm) this.num(ev.x, ev.y, `${nm}${ev.k === 'str' ? '' : ' '}${ev.n}`, ev.k === 'frozen' ? '#9ad8ff' : ev.k === 'mark' ? '#ff7a7a' : '#d0a0ff', 0.85); break; }
         case 'trap': this.num(ev.x, ev.y, '덫', '#e8c070', 0.8); break;
-        case 'death': { const v = this.V(ev.ent); v.dead = 0.001; this.sparks(ev.ent.x, ev.ent.y, [200, 60, 60], 18); if (ev.ent.rare || ev.ent.boss) { this.shake = 12; this.puff(ev.ent.x, ev.ent.y, [255, 220, 120], 40); } sfx?.('die'); break; }
+        case 'death': { const v = this.V(ev.ent); if (ev.ent.kind === 'player') { this.pose(ev.ent, 'death'); } v.dead = 0.001; this.sparks(ev.ent.x, ev.ent.y, [200, 60, 60], 18); if (ev.ent.rare || ev.ent.boss) { this.shake = 12; this.puff(ev.ent.x, ev.ent.y, [255, 220, 120], 40); } sfx?.('die'); break; }
         case 'vanish': { const v = this.V(ev.ent); v.dead = 0.001; this.puff(ev.ent.x, ev.ent.y, [120, 120, 140], 16); break; }
         case 'proj': this.fx.push({ kind: 'proj', fx: ev.fx, fy: ev.fy, tx: ev.tx, ty: ev.ty, sub: ev.kind, t: 0, dur: 0.18 + Math.hypot(ev.tx - ev.fx, ev.ty - ev.fy) * 0.03, block: ev.fx === this.g.player.x && ev.fy === this.g.player.y }); sfx?.(ev.kind === 'fire' ? 'fire' : 'throw'); break;
         case 'beam': this.fx.push({ kind: 'beam', fx: ev.fx, fy: ev.fy, cells: ev.cells, t: 0, dur: 0.35 }); this.shake = Math.max(this.shake, 5); sfx?.('zap'); break;
@@ -54,14 +80,15 @@ export class WorldView {
         case 'revive': case 'bones': this.puff(ev.ent.x, ev.ent.y, [220, 220, 200], 14); break;
         case 'roar': this.shake = 8; this.fx.push({ kind: 'ring', x: ev.ent.x, y: ev.ent.y, t: 0, dur: 0.6, color: [255, 80, 60] }); sfx?.('roar'); break;
         case 'windup': sfx?.('warn'); break;
-        case 'pickup': this.puff(ev.x, ev.y, ev.kind === 'gold' ? [255, 220, 80] : [255, 90, 120], 10); sfx?.(ev.kind === 'gold' ? 'coin' : 'pickup'); break;
-        case 'card': sfx?.('card'); break;
-        case 'reshuffle': sfx?.('shuffle'); break;
-        case 'combat': sfx?.(ev.on ? 'combat' : 'calm'); break;
+        case 'pickup': this.pose(this.g.player, 'pickup'); this.puff(ev.x, ev.y, ev.kind === 'gold' ? [255, 220, 80] : [255, 90, 120], 10); sfx?.(ev.kind === 'gold' ? 'coin' : 'pickup'); break;
+        case 'card': { const card = CARDS[ev.id]; const pl = this.g.player; if (card) { const v = this.V(pl); v.alt = !v.alt; if (ev.tx != null && ev.tx !== pl.x) v.facing = Math.sign(ev.tx - pl.x); this.pose(pl, cardClip(card, this.g.run.cls, v.alt)); byEnt.set('card', true); } sfx?.('card'); break; }
+        case 'reshuffle': this.pose(this.g.player, 'shuffle'); sfx?.('shuffle'); break;
+        case 'pose': this.pose(this.g.player, ev.clip); break;
+        case 'combat': if (this.g.player.alive) this.pose(this.g.player, ev.on ? 'surprised' : 'victory'); sfx?.(ev.on ? 'combat' : 'calm'); break;
         case 'xp': this.num(ev.x, ev.y, `경험치 +${ev.n}`, '#b89aff', 0.8); break;
         case 'levelup': this.num(ev.x, ev.y, '레벨 업!', '#d0b8ff', 1.6); this.fx.push({ kind: 'ring', x: ev.x, y: ev.y, color: [190, 160, 255], t: 0, dur: 0.7 }); sfx?.('stairs'); break;
-        case 'chest': this.puff(ev.x, ev.y, [255, 220, 120], 24); sfx?.('chest'); break;
-        case 'floor': this.resetFloor(); break;
+        case 'chest': this.pose(this.g.player, 'open'); this.puff(ev.x, ev.y, [255, 220, 120], 24); sfx?.('chest'); break;
+        case 'floor': this.resetFloor(); this.pose(this.g.player, 'stairs_up'); break;
       }
       void byEnt;
     }
@@ -79,12 +106,13 @@ export class WorldView {
         const ql = v.q.length; const cdt = ql > 2 ? dt * Math.min(6, ql / 1.5) : dt;
         const s = v.q[0]; if (s.delay > 0) { s.delay -= cdt; } else {
           s.t = (s.t || 0) + cdt; if (s.sx == null) { s.sx = v.x; s.sy = v.y; }
-          const k = Math.min(1, s.t / s.dur); v.x = s.sx + (s.x - s.sx) * ease(k); v.y = s.sy + (s.y - s.sy) * ease(k); v.hop = s.hop ? Math.sin(k * Math.PI) : 0; v.walkT += cdt;
+          const k = Math.min(1, s.t / s.dur); const e2 = s.linear ? k : ease(k); v.x = s.sx + (s.x - s.sx) * e2; v.y = s.sy + (s.y - s.sy) * e2; v.hop = s.hop ? Math.sin(k * Math.PI) : 0; v.walkT += cdt;
           if (k >= 1) { v.q.shift(); v.hop = 0; }
         }
       }
       else { const en = id === this.g.player.id ? this.g.player : this.g.enemies.find(o => o.id === id); if (en && en.alive && Math.hypot(v.x - en.x * S, v.y - en.y * S) > S * 1.5) { v.x = en.x * S; v.y = en.y * S; } }
       if (v.lunge) { v.lunge.t += dt; if (v.lunge.t >= v.lunge.dur) v.lunge = null; }
+      if (v.clip) v.clip.t += dt; v.idle = (v.idle || 0) + dt; if (v.q.length) { v.idle = 0; v.walkGrace = 0.12; } else if (v.walkGrace > 0) v.walkGrace -= dt;
       if (v.hurt > 0) v.hurt -= dt;
       if (v.dead > 0) { v.dead += dt; }
       void id;
@@ -200,13 +228,24 @@ export class WorldView {
     const v = this.V(e); const g = this.g;
     if (e.kind === 'enemy' && e.ai.state === 'disguised') { ctx.drawImage(PropArt.chest(false), v.x, v.y); return; }
     if (e.kind === 'enemy' && e.ai.hidden && e.ai.state !== 'hunt') return;
+    if (e.kind === 'player') return this.drawHero(ctx, e, v);
     const art = creatureFrames(e.type); const size = art.size;
     let frame = 'idle' + (Math.floor((this.time + v.phase) / 0.24) % 4);
     if (v.q.length || (v.hop && v.hop > 0)) frame = 'walk' + (Math.floor(v.walkT / 0.042) % 8);
     if (v.lunge && v.lunge.t > 0) frame = 'atk' + Math.min(3, Math.floor(v.lunge.t / v.lunge.dur * 4));
     if (v.hurt > 0.04) frame = v.hurt > 0.14 ? 'hurt0' : 'hurt1';
-    let ox = 0, oy = 0; if (v.lunge && v.lunge.t > 0) { const k = Math.sin((v.lunge.t / v.lunge.dur) * Math.PI); ox = v.lunge.dx * k * 14; oy = v.lunge.dy * k * 10; }
-    if (v.hurt > 0) ox += Math.sin(v.hurt * 90) * 3;
+    // 공격: 뒤로 움찔(예비 동작) → 늘어나며 덮침 → 돌아옴 / 피격: 약하면 움찔, 보통이면 밀림, 크게 맞으면 젖혀지며 번쩍
+    let ox = 0, oy = 0, rot = 0, scx = 1, scy = 1, flash = 0;
+    if (v.lunge && v.lunge.t > 0) { const u = Math.min(1, v.lunge.t / v.lunge.dur); let k;
+      if (u < 0.35) { const w = u / 0.35; k = -0.3 * Math.sin(w * Math.PI / 2); scx = 1 + 0.12 * w; scy = 1 - 0.1 * w; }
+      else if (u < 0.6) { const w = (u - 0.35) / 0.25; k = -0.3 + 1.3 * Math.sin(w * Math.PI / 2); scx = 1.12 - 0.24 * w; scy = 0.9 + 0.22 * w; }
+      else { const w = (u - 0.6) / 0.4; k = 1 - w; scx = 0.88 + 0.12 * w; scy = 1.12 - 0.12 * w; }
+      ox = v.lunge.dx * k * 16; oy = v.lunge.dy * k * 12; rot = v.lunge.dx * Math.max(0, k) * 0.12; }
+    if (v.hurt > 0 && e.alive) { const H0 = v.hurtBig ? 0.45 : 0.3; const pr = Math.max(0, Math.min(1, 1 - v.hurt / H0)); const kd = v.hurtDir || 1; const bump = Math.sin(pr * Math.PI);
+      if (v.hurtLight) { ox += Math.sin(v.hurt * 90) * 2; flash = (1 - pr) * 0.45; }
+      else if (!v.hurtBig) { ox += kd * bump * 5 + Math.sin(v.hurt * 80) * 1.5; scx *= 1 + bump * 0.08; scy *= 1 - bump * 0.08; flash = (1 - pr) * 0.7; }
+      else { ox += kd * bump * 10; oy -= bump * 4; rot += kd * bump * 0.3; scx *= 1 - bump * 0.1; scy *= 1 + bump * 0.1; flash = (1 - pr) * 1; } }
+    if (e.kind === 'enemy' && e.ai?.windup) { ox += Math.sin(this.time * 60) * 1.2; }
     const hop = (v.hop || 0) * 9; const fly = e.def?.flying ? Math.sin(this.time * 4 + v.phase) * 4 - 8 : 0;
     const bx = v.x + S / 2 + ox, by = v.y + S - 2 + oy;
     // 그림자
@@ -219,12 +258,35 @@ export class WorldView {
     const sy = by - size - hop + fly + 6;
     // 2배 해상도 그림: 화면에서 1:1보다 작게 그려질 때만 부드럽게 줄인다
     const sc = ctx.getTransform().a; ctx.imageSmoothingEnabled = sc < (art.res || 1) * 0.99; ctx.imageSmoothingQuality = 'high';
-    if ((v.facing || e.facing || 1) < 0) { ctx.translate(bx, 0); ctx.scale(-1, 1); ctx.drawImage(art.frames[frame], -size / 2, sy, size, size); }
-    else ctx.drawImage(art.frames[frame], bx - size / 2, sy, size, size);
+    const flip = (v.facing || e.facing || 1) < 0 ? -1 : 1; const fy = by;
+    ctx.translate(bx, fy); ctx.rotate(rot); ctx.scale(scx * flip, scy); ctx.translate(-bx, -fy);
+    if (flash > 0.02) ctx.filter = `brightness(${1 + flash * 1.6}) saturate(${1 - flash * 0.5})`;
+    ctx.drawImage(art.frames[frame], bx - size / 2, sy, size, size); ctx.filter = 'none';
     ctx.imageSmoothingEnabled = false;
     ctx.restore();
     if (e.block > 0 && e.alive) { const pul = 0.5 + Math.sin(this.time * 4) * 0.12; ctx.save(); ctx.globalCompositeOperation = 'lighter'; const gr = ctx.createRadialGradient(bx, by - size * 0.4, size * 0.15, bx, by - size * 0.4, size * 0.44); gr.addColorStop(0, 'rgba(90,160,255,0)'); gr.addColorStop(0.8, `rgba(110,180,255,${0.18 * pul})`); gr.addColorStop(1, `rgba(170,220,255,${0.5 * pul})`); ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(bx, by - size * 0.4, size * 0.34, size * 0.46, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
     void g;
+  }
+
+  // 주인공: 지금 재생할 모션을 골라 SD 그림 한 장을 그린다
+  drawHero(ctx, e, v) {
+    const g = this.g; const cls = g.run.cls; const size = CFG.UNIT; let name, t;
+    const tired = e.hp < e.maxHp * 0.3; const fight = g.combat.active;
+    if (v.clip && (v.clip.t < v.clip.dur || v.clip.name === 'death')) { name = v.clip.name; t = v.clip.t; }
+    else if (v.q.length || v.walkGrace > 0) { name = tired ? 'walk_tired' : fight ? 'walk_combat' : 'walk'; t = v.walkT * 1.35; }
+    else {
+      name = tired ? 'idle_tired' : fight ? 'ready' : 'idle'; t = this.time + v.phase;
+      // 가만히 오래 있으면 두리번거리거나 기지개
+      if (!fight && !tired && v.idle > 6) { this.pose(e, (Math.floor(v.idle) % 2) ? 'idle_look' : 'idle_stretch'); v.idle = -4; }
+    }
+    const img = sdFrame(cls, name, t);
+    const bx = v.x + S / 2, by = v.y + S - 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx, by - 3, size * 0.2, size * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); const sc = ctx.getTransform().a; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = sc < 2.5 ? 'high' : 'low';
+    const sy = by - size + 4;
+    if ((v.facing || e.facing || 1) < 0) { ctx.translate(bx, 0); ctx.scale(-1, 1); ctx.drawImage(img, -size / 2, sy, size, size); } else ctx.drawImage(img, bx - size / 2, sy, size, size);
+    ctx.imageSmoothingEnabled = false; ctx.restore();
+    if (e.block > 0 && e.alive) { const pul = 0.5 + Math.sin(this.time * 4) * 0.12; ctx.save(); ctx.globalCompositeOperation = 'lighter'; const gr = ctx.createRadialGradient(bx, by - size * 0.4, size * 0.15, bx, by - size * 0.4, size * 0.44); gr.addColorStop(0, 'rgba(90,160,255,0)'); gr.addColorStop(0.8, `rgba(110,180,255,${0.18 * pul})`); gr.addColorStop(1, `rgba(170,220,255,${0.5 * pul})`); ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(bx, by - size * 0.4, size * 0.34, size * 0.46, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
   }
 
   // 조명 위에 그리는 표시: 아이템은 반짝임과 빛 테두리, 쓸 수 있는 구조물은 위에 뜨는 표식
@@ -298,7 +360,7 @@ export class WorldView {
   drawHeads(ctx, W, H, ui) {
     const g = this.g; const z = this.zoom;
     ctx.save(); ctx.textAlign = 'center';
-    { const pl = g.player; if (pl.block > 0) { const v = this.V(pl); const size = creatureFrames(g.run.cls).size; const sx = (v.x + S / 2 - this.cam.x) * z + W / 2, sy = (v.y + S - size - 4 - this.cam.y) * z + H / 2; shieldBadge(ctx, sx - 13, sy - 14, 26, pl.block); } }
+    { const pl = g.player; if (pl.block > 0) { const v = this.V(pl); const size = CFG.UNIT; const sx = (v.x + S / 2 - this.cam.x) * z + W / 2, sy = (v.y + S - size - 4 - this.cam.y) * z + H / 2; shieldBadge(ctx, sx - 13, sy - 14, 26, pl.block); } }
     for (const e of g.enemies) {
       if (!e.alive || !g.isVisible(e.x, e.y) || e.ai.state === 'disguised' || (e.ai.hidden && e.ai.state !== 'hunt')) continue;
       const v = this.V(e); const size = creatureFrames(e.type).size;

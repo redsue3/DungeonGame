@@ -40,7 +40,8 @@ function botStep(g) {
     if (bones) { const path = g.pathTo(bones.x, bones.y); if (path && path.length) return g.act({ type: 'move', dx: path[0][0] - p.x, dy: path[0][1] - p.y }) || g.act({ type: 'wait' }); }
     return g.act({ type: 'wait' });
   }
-  if (p.hp < p.maxHp * 0.5) return g.act({ type: 'wait' }); // 쉬어서 회복
+  if (p.hp < p.maxHp * 0.35 && g.run.potions > 0) return g.act({ type: 'potion' });
+  if (p.hp < p.maxHp * 0.5 && g.run.regenLeft > 0) return g.act({ type: 'wait' }); // 쉬어서 회복 (전투 뒤 몫만큼)
   const L = g.level;
   // 상자·제단
   const thing = g.items.find(it => (it.kind === 'chest' && !it.opened) || (it.kind === 'shrine' && !it.used));

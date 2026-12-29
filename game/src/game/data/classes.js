@@ -1,7 +1,7 @@
 export const CLASSES = {
   warrior: {
-    name: '전사', hero: '가론', hp: 80, hand: 5, sight: 8,
-    blurb: '튼튼한 근접형. 움직인 칸만큼 반동이 쌓인다. 돌격 · 철벽 · 광전사.',
+    name: '전사', hero: '가레나', hp: 80, hand: 5, sight: 8,
+    blurb: '튼튼한 근접형. 움직인 칸만큼 반동이 쌓인다. 시작 유물 돌격 박차. 돌격 · 철벽 · 광전사.',
     deck: ['w_strike', 'w_strike', 'w_strike', 'w_strike', 'w_defend', 'w_defend', 'w_defend', 'w_defend'],
     relic: 'w_banner',
     unlock: null,
@@ -9,7 +9,7 @@ export const CLASSES = {
   },
   rogue: {
     name: '도적', hero: '네린', hp: 64, hand: 6, sight: 9,
-    blurb: '손패 6장, 순간 이동으로 등 뒤를 잡는다. 암살 · 맹독 · 덫꾼.',
+    blurb: '손패 6장. 시작 유물 그림자 망토로 전투마다 표식을 건다. 암살 · 맹독 · 덫꾼.',
     deck: ['r_dagger', 'r_dagger', 'r_dagger', 'r_dagger', 'r_roll', 'r_roll', 'r_roll', 'r_roll'],
     relic: 'r_cloak',
     unlock: { text: '1계층 보스를 쓰러뜨리면 열린다', tier: 2 },
@@ -17,7 +17,7 @@ export const CLASSES = {
   },
   mage: {
     name: '마법사', hero: '아젤', hp: 58, hand: 5, sight: 9,
-    blurb: '사거리 6으로 먼저 친다. 붙으면 약하다. 화염 · 냉기 · 비전.',
+    blurb: '사거리 6으로 먼저 친다. 붙으면 약하다. 시작 유물 공명 수정. 화염 · 냉기 · 비전.',
     deck: ['m_bolt', 'm_bolt', 'm_bolt', 'm_bolt', 'm_ward', 'm_ward', 'm_ward', 'm_ward'],
     relic: 'm_crystal',
     unlock: { text: '2계층 보스를 쓰러뜨리면 열린다', tier: 3 },
@@ -25,7 +25,7 @@ export const CLASSES = {
   },
   paladin: {
     name: '성기사', hero: '로젠', hp: 70, hand: 5, sight: 8,
-    blurb: '모든 공격이 신성이라 해골·원혼에 강하다. 성역 · 빛의 순환 · 응징.',
+    blurb: '모든 공격이 신성이라 해골·원혼에 강하다. 시작 유물 작은 성배. 성역 · 빛의 순환 · 응징.',
     deck: ['p_holy', 'p_holy', 'p_holy', 'p_holy', 'p_shield', 'p_shield', 'p_shield', 'p_shield'],
     relic: 'p_grail',
     unlock: { text: '3계층 보스를 쓰러뜨리면 열린다', tier: 4 },

@@ -177,7 +177,7 @@ export class Game {
     let used = false;
     if (this.player.status.stun > 0) { this.say('기절해서 움직일 수 없다', 'warn'); used = true; }
     else if (a.type === 'move') used = this.tryMove(a.dx, a.dy);
-    else if (a.type === 'wait') { used = true; if (this.combat.active) { const b = (this.player.status.fortify || 0) + (this.hasRelic('w_tower') ? 4 : 0); if (b) this.addBlock(this.player, b); } }
+    else if (a.type === 'wait') { used = true; if (this.combat.active) { const b = (this.player.status.fortify || 0) + (this.hasRelic('w_tower') ? 4 : 0); if (b) { this.addBlock(this.player, b); this.events.push({ type: 'pose', clip: 'defend' }); } } }
     else if (a.type === 'card') used = this.playCard(a.index, a.target);
     else if (a.type === 'interact') used = this.interact();
     else if (a.type === 'potion') used = this.drinkPotion();
@@ -236,7 +236,7 @@ export class Game {
 
   drinkPotion() {
     if (this.run.potions <= 0) { this.say('물약이 없다', 'warn'); return false; }
-    this.run.potions--; const got = this.heal(this.player, Math.round(this.player.maxHp * 0.4 * (this.hasRelic('potion_belt') ? 1.5 : 1))); this.say(`물약을 마셨다 (+${got}${this.erosion > 0 ? `, 침식 ${Math.round(this.erosion * 100)}%` : ''})`, 'good'); return true;
+    this.run.potions--; this.events.push({ type: 'pose', clip: 'drink' }); const got = this.heal(this.player, Math.round(this.player.maxHp * 0.4 * (this.hasRelic('potion_belt') ? 1.5 : 1))); this.say(`물약을 마셨다 (+${got}${this.erosion > 0 ? `, 침식 ${Math.round(this.erosion * 100)}%` : ''})`, 'good'); return true;
   }
 
   openThing(it) {
@@ -623,14 +623,14 @@ export class Game {
       if (R.kind === 'rare') this.run.gold += 40;
     } else if (R.kind === 'shrine') {
       const it = R.item;
-      if (choice?.pay && !it.paid) { if (this.run.gold < 60) { this.say('금화가 모자라다 (60 필요)', 'warn'); return; } this.run.gold -= 60; it.paid = true; it.relics = this.rollRelics(3); R.relics = it.relics; this.say('금화 60을 바쳤다 — 유물 셋이 떠올랐다', 'gold'); return; }
-      if (choice?.pray && !it.paid) { this.heal(this.player, Math.round(this.player.maxHp * 0.35)); this.say('제단의 빛이 상처를 메웠다', 'good'); }
+      if (choice?.pay && !it.paid) { if (this.run.gold < 60) { this.say('금화가 모자라다 (60 필요)', 'warn'); return; } this.run.gold -= 60; it.paid = true; this.events.push({ type: 'pose', clip: 'buy' }); it.relics = this.rollRelics(3); R.relics = it.relics; this.say('금화 60을 바쳤다 — 유물 셋이 떠올랐다', 'gold'); return; }
+      if (choice?.pray && !it.paid) { this.events.push({ type: 'pose', clip: 'pray' }); this.heal(this.player, Math.round(this.player.maxHp * 0.35)); this.say('제단의 빛이 상처를 메웠다', 'good'); }
       else if (choice?.buy && it.paid && R.relics?.includes(choice.buy)) { this.gainRelic(choice.buy); this.say(`유물을 얻었다: ${RELICS[choice.buy].name} — ${RELICS[choice.buy].text}`, 'gold'); }
       else { this.pendingReward = null; return; }
       it.used = true;
     } else if (R.kind === 'shop') {
       const st = R.item.stock;
-      if (choice?.buyCard) { const s = st.cards.find(x => x.id === choice.buyCard && !x.sold); if (!s) return; if (this.run.gold < s.price) { this.say(`금화가 모자라다 (${s.price} 필요)`, 'warn'); return; } this.run.gold -= s.price; s.sold = true; this.addCardToDeck(s.id); this.say(`${j(CARDS[s.id].name, '을를')} 샀다 (금화 ${s.price})`, 'gold'); return; }
+      if (choice?.buyCard) { const s = st.cards.find(x => x.id === choice.buyCard && !x.sold); if (!s) return; if (this.run.gold < s.price) { this.say(`금화가 모자라다 (${s.price} 필요)`, 'warn'); return; } this.run.gold -= s.price; s.sold = true; this.events.push({ type: 'pose', clip: 'buy' }); this.addCardToDeck(s.id); this.say(`${j(CARDS[s.id].name, '을를')} 샀다 (금화 ${s.price})`, 'gold'); return; }
       if (choice?.buyPotion) { if (!st.potion) return; if (this.run.gold < 30) { this.say('금화가 모자라다 (30 필요)', 'warn'); return; } this.run.gold -= 30; st.potion = false; this.run.potions++; this.say('물약을 샀다 (금화 30)', 'gold'); return; }
       if (choice?.remove) { const price = this.removePrice(); if (this.run.gold < price) { this.say(`금화가 모자라다 (${price} 필요)`, 'warn'); return; } if (this.run.deck.length <= 5) { this.say('덱이 너무 얇다 (5장 이하)', 'warn'); return; } if (this.removeCardFromDeck(choice.remove)) { this.run.gold -= price; this.run.removals++; this.say(`${j(CARDS[choice.remove].name, '을를')} 덱에서 지웠다 (금화 ${price})`, 'good'); } return; }
       this.pendingReward = null; return;
