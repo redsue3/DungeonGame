@@ -22,7 +22,7 @@ export function illustImg(id) {
 
 // motion: { name, u (0~1 진행), t (초), dir (공격·피격 방향 -1/1), flip }
 // 아플 때 표정만 바꾼 그림(같은 그림에서 표정만 다시 그림: 얼굴·옷이 그대로 유지됨)
-const HURT_FACE = new Set(['warrior']);
+const HURT_FACE = new Set(['warrior', 'rogue', 'mage', 'paladin']);
 const hurtCache = {};
 function hurtImg(id) {
   if (!HURT_FACE.has(id)) return null; let c = hurtCache[id];
@@ -103,4 +103,33 @@ if (ILLUST_ON) {
     if (m & 1) g.fillRect(0, 0, TEX_PX, e); if (m & 2) g.fillRect(TEX_PX - e, 0, e, TEX_PX); if (m & 4) g.fillRect(0, TEX_PX - e, TEX_PX, e); if (m & 8) g.fillRect(0, 0, e, TEX_PX);
     tileMemo.set(key, o); return o;
   };
+}
+
+// ── 계단·문·횃불: 일러스트 소품 그림을 칸 크기 캔버스에 맞춰 넣는다 ──
+import { PropArt } from './props.js';
+const propImg = {};
+function prop(name) {
+  let im = propImg[name];
+  if (!im) { im = propImg[name] = new Image(); im.src = new URL(`../../../assets/illust/props/${name}.png`, import.meta.url).href; }
+  return im.complete && im.naturalWidth ? im : null;
+}
+function propTile(name, fill, key, post) {
+  const im = prop(name); if (!im) return null; key = 'prop:' + (key || name);
+  let c = tileMemo.get(key); if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = TEX_PX; const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  const s = Math.min(TEX_PX * fill / im.width, TEX_PX * fill / im.height); const w = im.width * s, h = im.height * s;
+  g.drawImage(im, (TEX_PX - w) / 2, TEX_PX - h - (TEX_PX - TEX_PX * fill) / 2, w, h);
+  if (post) post(g); tileMemo.set(key, c); return c;
+}
+if (ILLUST_ON) {
+  const baseT = { door: TileArt.door, stairs: TileArt.stairs }, baseP = { torch: PropArt.torch };
+  TileArt.door = (pal, open, arch) => propTile(open || arch ? 'door_open' : 'door_closed', 1) || baseT.door(pal, open, arch);
+  TileArt.stairs = (pal, down) => propTile(down ? 'stairs_down' : 'stairs_up', 1) || baseT.stairs(pal, down);
+  PropArt.torch = (frame) => propTile('torch', 0.78, 'torch' + frame, g => {
+    // 불꽃 깜빡임: 프레임마다 위쪽에 따뜻한 빛을 조금씩 다르게 더한다
+    const a = [0.10, 0.18, 0.26, 0.16][frame]; g.globalCompositeOperation = 'lighter';
+    const gr = g.createRadialGradient(TEX_PX / 2, TEX_PX * 0.3, 2, TEX_PX / 2, TEX_PX * 0.3, TEX_PX * 0.4);
+    gr.addColorStop(0, `rgba(255,190,90,${a})`); gr.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = gr; g.fillRect(0, 0, TEX_PX, TEX_PX);
+  }) || baseP.torch(frame);
 }

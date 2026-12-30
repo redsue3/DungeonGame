@@ -156,12 +156,12 @@ export class WorldView {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       if (!seen(x, y)) continue; const t = L.tiles[I(x, y)]; const px = x * S, py = y * S;
       switch (t) {
-        case T.FLOOR: case T.PILLAR: ctx.drawImage(TileArt.floor(pal, x, y), px, py, S, S); if (L.deco[I(x, y)]) ctx.drawImage(PropArt.deco(pal, L.deco[I(x, y)]), px, py); break;
+        case T.FLOOR: case T.PILLAR: ctx.drawImage(TileArt.floor(pal, x, y), px, py, S + 0.75, S + 0.75); if (L.deco[I(x, y)]) ctx.drawImage(PropArt.deco(pal, L.deco[I(x, y)]), px, py); break;
         case T.WATER: { let m = 0; if (g.tile(x, y - 1) !== T.WATER) m |= 1; if (g.tile(x + 1, y) !== T.WATER) m |= 2; if (g.tile(x, y + 1) !== T.WATER) m |= 4; if (g.tile(x - 1, y) !== T.WATER) m |= 8; ctx.drawImage(TileArt.water(pal, wf, m), px, py); break; }
-        case T.GRASS: ctx.drawImage((GROUND_ON || ILLUST_ON) ? TileArt.floor(pal, x, y) : TileArt.grass(pal, x, y, !!g.trampled[I(x, y)]), px, py, S, S); break;
+        case T.GRASS: ctx.drawImage((GROUND_ON || ILLUST_ON) ? TileArt.floor(pal, x, y) : TileArt.grass(pal, x, y, !!g.trampled[I(x, y)]), px, py, S + 0.75, S + 0.75); break;
         case T.CARPET: ctx.drawImage(TileArt.carpet(pal, x, y), px, py); break;
-        case T.ENTRANCE: ctx.drawImage(TileArt.stairs(pal, false), px, py); break;
-        case T.EXIT: ctx.drawImage(TileArt.stairs(pal, true), px, py); break;
+        case T.ENTRANCE: ctx.drawImage(TileArt.stairs(pal, false), px, py, S, S); break;
+        case T.EXIT: ctx.drawImage(TileArt.stairs(pal, true), px, py, S, S); break;
       }
       if (g.webs[I(x, y)]) ctx.drawImage(PropArt.web(), px, py);
       // 벽 바로 아래 바닥은 그늘
@@ -182,11 +182,11 @@ export class WorldView {
           if (below !== T.WALL && below !== T.VOID && seen(x, y + 1)) ctx.drawImage(TileArt.wallFace(pal, x, y), px, py, S, S);
           else { let m = 0; const fl = (xx, yy) => { const tt = g.tile(xx, yy); return tt !== T.WALL && tt !== T.VOID; }; if (fl(x, y - 1)) m |= 1; if (fl(x + 1, y)) m |= 2; if (fl(x, y + 1)) m |= 4; if (fl(x - 1, y)) m |= 8; ctx.drawImage(TileArt.wallTop(pal, m, x, y), px, py, S, S); }
         } else if (t === T.DOOR || t === T.ARCH) {
-          const open = t === T.ARCH || !!g.entAt(x, y); ctx.drawImage(TileArt.floor(pal, x, y), px, py, S, S); ctx.drawImage(TileArt.door(pal, open, t === T.ARCH), px, py);
+          const open = t === T.ARCH || !!g.entAt(x, y); ctx.drawImage(TileArt.floor(pal, x, y), px, py, S, S); ctx.drawImage(TileArt.door(pal, open, t === T.ARCH), px, py, S, S);
         } else if (t === T.PILLAR) ctx.drawImage(TileArt.pillar(pal), px, py + S - 88);
       }
       // 횃불
-      for (const [tx, ty] of g.torches) if (ty === y && tx >= x0 && tx <= x1 && seen(tx, ty)) ctx.drawImage(PropArt.torch(Math.floor(this.time * 8 + tx) % 4), tx * S, ty * S + 4);
+      for (const [tx, ty] of g.torches) if (ty === y && tx >= x0 && tx <= x1 && seen(tx, ty)) ctx.drawImage(PropArt.torch(Math.floor(this.time * 8 + tx) % 4), tx * S, ty * S + 4, S, S);
       // 아이템
       for (const it of g.items) if (it.y === y && seen(it.x, it.y)) {
         const px = it.x * S, py = it.y * S; const bob = -6 + Math.sin(this.time * 3 + it.x) * 4;
