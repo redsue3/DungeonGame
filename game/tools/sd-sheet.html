@@ -6,7 +6,7 @@ import { CLIP_NAMES, clipInfo, sdFrame, SD_CLASSES } from '../src/game/art/sd.js
 const q = new URLSearchParams(location.search); const cls = q.get('cls') || 'warrior'; const big = +(q.get('z') || 1);
 const clips = (q.get('clips') || '').split(',').filter(Boolean); const list = clips.length ? clips : CLIP_NAMES;
 const F = +(q.get('f') || 6); const cell = 80 * big; const c = document.getElementById('c');
-c.width = (F + 1) * cell + 120; c.height = list.length * cell; const x = c.getContext('2d'); x.imageSmoothingEnabled = true;
+c.width = (F + 1) * cell + 120; c.height = list.length * cell; const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
 list.forEach((n, r) => { const info = clipInfo(n); x.fillStyle = r % 2 ? '#2a2a30' : '#33333a'; x.fillRect(0, r * cell, c.width, cell); x.fillStyle = '#ddd'; x.fillText(`${r + 1} ${n}`, 4, r * cell + 14);
   for (let i = 0; i <= F; i++) { const t = info.dur * i / F; try { x.drawImage(sdFrame(cls, n, t), 120 + i * cell, r * cell, cell, cell); } catch (e) { x.fillStyle = 'red'; x.fillText(e.message.slice(0, 30), 120 + i * cell, r * cell + 40); console.error(n, e); } } });
 window.done = true;

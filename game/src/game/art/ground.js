@@ -21,12 +21,13 @@ function cells(x, y, s) {
   }
   return f2 - f1;
 }
+// 2026-12-30: SD 픽셀 캐릭터에 맞춰 바닥을 깔끔하게. 이끼·흙 얼룩은 끄고 벽 밑 그늘과 옅은 얼룩, 드문 금만 남긴다
 const LOOK = {
-  sewer:  { moss: 0.50, dirt: 0.25, wet: 0.35, crack: 1, grass: 1.0 },
-  camp:   { moss: 0.15, dirt: 0.55, wet: 0.1, crack: 0.8, grass: 0.9 },
-  crypt:  { moss: 0.2, dirt: 0.2, wet: 0.15, crack: 1.3, grass: 0.7 },
-  cursed: { moss: 0.3, dirt: 0.3, wet: 0.4, crack: 1.2, grass: 0.8 },
-  vault:  { moss: 0.0, dirt: 0.1, wet: 0.0, crack: 0.6, grass: 0.6 },
+  sewer:  { moss: 0, dirt: 0, wet: 0.2, crack: 0.2, grass: 0 },
+  camp:   { moss: 0, dirt: 0, wet: 0.1, crack: 0.15, grass: 0 },
+  crypt:  { moss: 0, dirt: 0, wet: 0.12, crack: 0.25, grass: 0 },
+  cursed: { moss: 0, dirt: 0, wet: 0.2, crack: 0.25, grass: 0 },
+  vault:  { moss: 0, dirt: 0, wet: 0, crack: 0.1, grass: 0 },
 };
 
 export class Ground {

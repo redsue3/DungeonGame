@@ -8,30 +8,35 @@ const S = CFG.TILE;
 const cache = new Map();
 const memo = (key, fn) => { if (!cache.has(key)) cache.set(key, fn()); return cache.get(key); };
 
-// 바닥 돌: 타일을 2~4개 판석으로 나누고, 판석마다 모서리를 깎아(베벨) 입체감, 노이즈 질감, 금, 이끼
+// 바닥 돌 (2026-12-30 다시 그림): SD 픽셀 캐릭터에 맞춰 깔끔한 판석. 칸을 2×2 판석으로 나누되 가끔 합쳐 격자 티를 줄이고,
+// 판석마다 윗·왼쪽은 밝은 테, 아래·오른쪽은 어두운 테(베벨)를 2단으로 넣는다. 질감은 아주 옅게, 금은 드물게.
 function floorPix(pal, v) {
-  const p = new Pix(S, S); p.cel = true; const r = new RNG(`floor:${pal.name}:${v}`);
-  p.fill(0, 0, S, S, pal.mortar[2]);
-  const rects = []; const split = (x, y, w, h, d) => {
-    if (d > 2 || (w < 22 && h < 22) || (d > 0 && r.chance(0.25))) { rects.push([x, y, w, h]); return; }
-    if (w >= h) { const c = Math.round(w * (0.38 + r.float() * 0.24)); split(x, y, c, h, d + 1); split(x + c, y, w - c, h, d + 1); }
-    else { const c = Math.round(h * (0.38 + r.float() * 0.24)); split(x, y, w, c, d + 1); split(x, y + c, w, h - c, d + 1); }
-  };
-  split(0, 0, S, S, 0);
-  const vault = pal.name === 'vault', camp = pal.name === 'camp';
-  for (const [x, y, w, h] of rects) {
-    const base = r.chance(0.3) ? pal.floor2 : pal.floor; const lift = r.float() * 0.12 - 0.06; const cut = r.int(1, 3);
-    const pts = [[x + 1 + cut, y + 1], [x + w - 1 - r.int(0, 2), y + 1], [x + w - 1, y + 1 + cut], [x + w - 1, y + h - 1 - r.int(0, 2)], [x + w - 1 - cut, y + h - 1], [x + 1 + r.int(0, 2), y + h - 1], [x + 1, y + h - 1 - cut], [x + 1, y + 1 + r.int(0, 2)]];
-    p.poly(pts, base, { v: 0.5 + lift, bevel: 0.22, tex: vault ? 0.12 : camp ? 0.4 : 0.32, texScale: camp ? 2.2 : 3.5, seed: r.int(0, 999), grad: 0.12 });
-    // 금
-    if (r.chance(0.35)) { let cx = x + r.int(3, w - 4), cy = y + r.int(3, h - 4); for (let k = 0; k < r.int(4, 10); k++) { p.px(cx, cy, base[0]); p.px(cx + 1, cy, base[1]); cx += r.int(-1, 1); cy += r.int(0, 1); } }
-    if (vault && r.chance(0.5)) { for (let k = 0; k < 6; k++) { const vx = x + r.int(2, w - 3), vy = y + r.int(2, h - 3); p.line(vx, vy, vx + r.int(-4, 4), vy + r.int(-3, 3), base[4]); } }
+  const p = new Pix(S, S); p.cel = true; const r = new RNG(`floor2:${pal.name}:${v}`);
+  p.fill(0, 0, S, S, pal.mortar[1]);
+  const h = S >> 1; let rects;
+  const k = r.int(0, 5);
+  if (k === 0) rects = [[0, 0, S, S]];
+  else if (k === 1) rects = [[0, 0, S, h], [0, h, h, S - h], [h, h, S - h, S - h]];
+  else if (k === 2) rects = [[0, 0, h, S], [h, 0, S - h, h], [h, h, S - h, S - h]];
+  else rects = [[0, 0, h, h], [h, 0, S - h, h], [0, h, h, S - h], [h, h, S - h, S - h]];
+  const vault = pal.name === 'vault';
+  for (const [x, y, w, hh] of rects) {
+    const base = r.chance(0.25) ? pal.floor2 : pal.floor; const tone = 2 + (r.chance(0.2) ? 1 : 0);
+    const x0 = x + 1, y0 = y + 1, x1 = x + w - 2, y1 = y + hh - 2;
+    p.fill(x0, y0, x1 - x0 + 1, y1 - y0 + 1, base[tone]);
+    // 가운데를 아주 살짝 밝게 (판석이 볼록해 보이게)
+    for (let yy = y0 + 3; yy <= y1 - 3; yy++) for (let xx = x0 + 3; xx <= x1 - 3; xx++) { const n = fbm(xx / 6 + v * 3.1, yy / 6, 5 + v); if (n > 0.66) p.px(xx, yy, base[tone + 1]); else if (n < 0.24) p.px(xx, yy, base[Math.max(1, tone - 1)]); }
+    // 베벨: 위·왼쪽 밝게, 아래·오른쪽 어둡게
+    for (let xx = x0; xx <= x1; xx++) { p.px(xx, y0, base[tone + 2]); p.px(xx, y1, base[Math.max(0, tone - 2)]); p.px(xx, y1 - 1, base[tone - 1]); }
+    for (let yy = y0; yy <= y1; yy++) { p.px(x0, yy, base[tone + 1]); p.px(x1, yy, base[Math.max(0, tone - 2)]); }
+    p.px(x0, y0, base[tone + 3] || base[5]);
+    // 모서리 깎기
+    for (const [cx, cy] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) p.px(cx, cy, pal.mortar[2]);
+    if (r.chance(0.12)) { let cx = x0 + r.int(4, Math.max(5, w - 8)), cy = y0 + r.int(4, Math.max(5, hh - 8)); for (let q = 0; q < r.int(4, 8); q++) { p.px(cx, cy, base[0]); cx += r.int(0, 1); cy += r.int(-1, 1); if (cx > x1 - 2 || cy < y0 + 2 || cy > y1 - 2) break; } }
+    if (vault && r.chance(0.3)) { const gx = x0 + (w >> 1) - 2, gy = y0 + (hh >> 1) - 2; p.fill(gx, gy, 3, 3, M.gold[3]); p.px(gx, gy, M.gold[5]); }
   }
-  // 이끼·흙
-  if (!vault) { const ms = r.float(); if (ms > (pal.name === 'sewer' ? 0.62 : 0.75)) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const n = fbm(x / 7 + v * 13, y / 7, 11); if (n > 0.7 - (ms - 0.62) * 0.3) p.px(x, y, pal.moss[n > 0.72 ? 3 : 2 + (bayer(x, y) > 0.5 ? 0 : -1)]); } }
   return p;
 }
-
 function wallFace(pal, v, kind = 'brick') {
   // 정면 벽: 위 8px는 벽 윗면 테두리, 아래는 벽돌. 3/4 시점(픽셀 던전과 같은 시점)
   const p = new Pix(S, S); p.cel = true; const r = new RNG(`wall:${pal.name}:${v}:${kind}`);

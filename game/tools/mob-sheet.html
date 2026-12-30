@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>mob sheet</title>
+<body style="background:#222;color:#ddd;font:12px sans-serif;margin:0">
+<canvas id="c"></canvas>
+<script type="module">
+import { creatureFrames } from '../src/game/art/creatures.js';
+const q = new URLSearchParams(location.search); const z = +(q.get('z') || 2);
+const ids = (q.get('ids') || 'slime,golden_slime,giant_slime,rat,bat_swarm,swamp_viper,thief,bandit_raider,goblin_scout,goblin_slinger,goblin_chief,orc_grunt,orc,orc_warchief,skeleton,skeleton_knight,ghoul,cursed_warrior,fallen_knight,death_knight,shadow_witch,witch_queen,necromancer,vault_warden,demon_lord,vault_hoarder,wraith,ash_wraith,poison_spider,bone_golem,gold_golem,mimic').split(',');
+const fr = (q.get('frames') || 'idle0,walk2,atk1,atk2,hurt0').split(','); const cols = +(q.get('cols') || 4);
+const cw = 136 * z * fr.length / 2 + 10, ch = 136 * z / 2 + 16; const c = document.getElementById('c');
+c.width = cw * cols; c.height = Math.ceil(ids.length / cols) * ch; const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+ids.forEach((id, i) => { const ox = (i % cols) * cw, oy = Math.floor(i / cols) * ch; const a = creatureFrames(id); const s = a.size * z / 2;
+  x.fillStyle = '#ddd'; x.fillText(id, ox + 4, oy + 12);
+  fr.forEach((f, k) => x.drawImage(a.frames[f], ox + k * 68 * z, oy + 14 + (68 * z - s), s, s)); });
+window.done = true;
+</script>

@@ -459,7 +459,7 @@ export function drawShield(ctx, x, y, s, n) {
   ctx.textAlign = 'center'; ctx.font = `bold ${Math.round(s * 0.46)}px ${FONT}`; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#0c2a5a'; ctx.lineWidth = 3; ctx.strokeText(n, x + s / 2, y + s * 0.62); ctx.fillText(n, x + s / 2, y + s * 0.62); ctx.restore();
 }
 function enemyTip(g, e) {
-  const hint = { melee: '붙어서 때린다', ranged: '거리를 두고 던진다 — 모퉁이 뒤로 숨어라', erratic: '빠르고 제멋대로 날아다닌다', splitter: '맞으면 갈라진다 — 한 번에 크게 때려라', ambusher: '풀숲·물속에 숨어 있다가 덮친다', thief: '금화를 훔쳐 달아난다 — 놓치면 사라진다',
+  const hint = { melee: '붙어서 때린다', ranged: '거리를 두고 던진다 — 모퉁이 뒤로 숨어라', erratic: '빠르고 제멋대로 날아다닌다', splitter: '맞으면 갈라진다 — 한 번에 크게 때려라', ambusher: '물속에 숨어 있다가 덮친다', thief: '금화를 훔쳐 달아난다 — 놓치면 사라진다',
     pack: '무리 지어 옆구리를 노린다. 붙어 있는 동료 수만큼 세진다 — 통로로 끌어들여라', charger: '일직선에 서면 돌진한다 — 붉은 줄에서 비켜서라', reviver: '쓰러지면 4턴 뒤 일어난다 — 뼈를 부숴라', phaser: '벽을 통과하고, 때리면 체력을 빨아들인다', webber: '거미줄로 발을 묶는다 (카드는 쓸 수 있다)',
     curser: '덱에 저주 카드를 섞는다. 붙으면 순간 이동', shield_front: '정면 피해 70% 감소 — 옆·뒤를 노려라', smasher: '느리지만 3×3을 내려찍는다 — 붉은 칸에서 벗어나라', mimic: '상자인 척한다' }[e.def.ai] || (e.boss ? '보스: 체력이 줄 때마다 패턴이 바뀐다' : '희귀 몹: 주변 몹을 강화한다 (+1 피해). 방심하면 죽는다');
   const st = { sleep: '자는 중 (기습하면 2배)', wander: '돌아다니는 중', hunt: '나를 쫓는 중', flee: '달아나는 중', bones: '뼈 무더기' }[e.ai.state] || '';

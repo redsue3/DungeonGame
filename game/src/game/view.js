@@ -5,7 +5,8 @@ import { T } from './levelgen.js';
 import { TileArt } from './art/tiles.js';
 import { PropArt, IconArt } from './art/props.js';
 import { creatureFrames } from './art/creatures.js';
-import { sdFrame, clipInfo } from './art/sd.js';
+import { sdFrame, clipInfo, SD_MONSTERS } from './art/sd.js';
+import { sizeOf } from './art/creatures.js';
 import { Ground } from './art/ground.js';
 const GROUND_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('ground') !== '0';
 import { CARDS } from './data/cards.js';
@@ -168,7 +169,7 @@ export class WorldView {
     // 2) 바닥 위 표시: 예고 공격, 사거리, 경로
     this.drawOverlays(ctx, ui);
     // 3) 줄마다 벽 → 물건 → 캐릭터
-    const ents = [g.player, ...g.enemies].filter(e => { const v = this.vis.get(e.id); return (e.alive || (v && v.dead > 0 && v.dead < 0.5)) && (e === g.player || g.isVisible(e.x, e.y) || (v && v.dead > 0)); });
+    const ents = [g.player, ...g.enemies].filter(e => { const v = this.vis.get(e.id); return (e.alive || (v && v.dead > 0 && v.dead < (SD_MONSTERS.has(e.type) ? 1.25 : 0.5))) && (e === g.player || g.isVisible(e.x, e.y) || (v && v.dead > 0)); });
     const byRow = new Map(); for (const e of ents) { const v = this.V(e); const row = Math.round(v.y / S); if (!byRow.has(row)) byRow.set(row, []); byRow.get(row).push(e); }
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
@@ -233,6 +234,7 @@ export class WorldView {
     if (e.kind === 'enemy' && e.ai.state === 'disguised') { ctx.drawImage(PropArt.chest(false), v.x, v.y); return; }
     if (e.kind === 'enemy' && e.ai.hidden && e.ai.state !== 'hunt') return;
     if (e.kind === 'player') return this.drawHero(ctx, e, v);
+    if (SD_MONSTERS.has(e.type) && e.ai?.state !== 'bones') return this.drawMon(ctx, e, v);
     const art = creatureFrames(e.type); const size = art.size;
     let frame = 'idle' + (Math.floor((this.time + v.phase) / 0.24) % 4);
     if (v.q.length || (v.hop && v.hop > 0)) frame = 'walk' + (Math.floor(v.walkT / 0.042) % 8);
@@ -272,6 +274,27 @@ export class WorldView {
     void g;
   }
 
+  // 사람 모양 적: 주인공과 같은 SD 모션(공격·피격 3단계·쓰러짐)을 쓴다
+  drawMon(ctx, e, v) {
+    const size = sizeOf(e.type); let name = 'idle', t = this.time + v.phase; let ox = 0, oy = 0;
+    const ranged = (e.def?.range || 1) > 1;
+    if (v.dead > 0) { name = 'death'; t = v.dead * 1.5; }
+    else if (v.hurt > 0) { const H0 = v.hurtBig ? 0.45 : 0.3; name = v.hurtBig ? 'hurt_heavy' : v.hurtLight ? 'hurt_light' : 'hurt_mid'; t = (H0 - v.hurt) / H0 * clipInfo(name, e.type).dur; }
+    else if (v.lunge && v.lunge.t > 0) { name = ranged ? 'atk_throw' : (v.atkAlt ? 'atk2' : 'atk1'); const u = Math.min(1, v.lunge.t / v.lunge.dur); t = u * clipInfo(name, e.type).dur; const k = Math.sin(u * Math.PI); if (!ranged) { ox = v.lunge.dx * k * 10; oy = v.lunge.dy * k * 7; } }
+    else if (v.q.length || (v.hop && v.hop > 0)) { name = 'walk'; t = v.walkT * 1.35; }
+    else if (e.ai?.windup || e.ai?.state === 'hunt') { name = 'ready'; }
+    if (!(v.lunge && v.lunge.t > 0)) v.atkAltNext = true; else if (v.atkAltNext) { v.atkAlt = !v.atkAlt; v.atkAltNext = false; }
+    if (e.ai?.windup) ox += Math.sin(this.time * 60) * 1.2;
+    const bx = v.x + S / 2 + ox, by = v.y + S - 2 + oy;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx, by - 3, size * 0.2, size * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+    if (e.rare || e.boss) { const r = size * 0.42 + Math.sin(this.time * 5) * 3; const gr = ctx.createRadialGradient(bx, by - size * 0.4, r * 0.2, bx, by - size * 0.4, r); gr.addColorStop(0, e.boss ? 'rgba(255,60,60,0.25)' : 'rgba(255,210,80,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(bx - r, by - size * 0.4 - r, r * 2, r * 2); }
+    const img = sdFrame(e.type, name, t, size); const sy = by - size + 4 * size / 80;
+    ctx.save(); ctx.imageSmoothingEnabled = false;
+    if ((v.facing || e.facing || 1) < 0) { ctx.translate(bx, 0); ctx.scale(-1, 1); ctx.drawImage(img, -size / 2, sy, size, size); } else ctx.drawImage(img, bx - size / 2, sy, size, size);
+    ctx.restore();
+    if (e.block > 0 && e.alive) { const pul = 0.5 + Math.sin(this.time * 4) * 0.12; ctx.save(); ctx.globalCompositeOperation = 'lighter'; const gr = ctx.createRadialGradient(bx, by - size * 0.4, size * 0.15, bx, by - size * 0.4, size * 0.44); gr.addColorStop(0, 'rgba(90,160,255,0)'); gr.addColorStop(0.8, `rgba(110,180,255,${0.18 * pul})`); gr.addColorStop(1, `rgba(170,220,255,${0.5 * pul})`); ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(bx, by - size * 0.4, size * 0.34, size * 0.46, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+  }
+
   // 주인공: 지금 재생할 모션을 골라 SD 그림 한 장을 그린다
   drawHero(ctx, e, v) {
     const g = this.g; const cls = g.run.cls; const size = CFG.UNIT; let name, t;
@@ -286,7 +309,7 @@ export class WorldView {
     const img = sdFrame(cls, name, t);
     const bx = v.x + S / 2, by = v.y + S - 2;
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx, by - 3, size * 0.2, size * 0.06, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.save(); const sc = ctx.getTransform().a; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = sc < 2.5 ? 'high' : 'low';
+    ctx.save(); ctx.imageSmoothingEnabled = false;
     const sy = by - size + 4;
     if ((v.facing || e.facing || 1) < 0) { ctx.translate(bx, 0); ctx.scale(-1, 1); ctx.drawImage(img, -size / 2, sy, size, size); } else ctx.drawImage(img, bx - size / 2, sy, size, size);
     ctx.imageSmoothingEnabled = false; ctx.restore();

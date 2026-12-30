@@ -139,7 +139,7 @@ const B = {
   melee, ranged: (g, e) => ranged(g, e),
   erratic: (g, e) => { if (g.rng.chance(0.45)) { const [dx, dy] = g.rng.pick(DIRS8); if (canStep(passFor(g, e), e.x, e.y, dx, dy) && !(e.x + dx === g.player.x && e.y + dy === g.player.y)) return stepTo(g, e, e.x + dx, e.y + dy); } return melee(g, e); },
   splitter: melee,
-  ambusher: (g, e) => { if (e.ai.hidden && adj(g, e)) { e.ai.hidden = false; g.say(`${j(e.def.name, '이가')} 풀숲에서 튀어나왔다!`, 'bad'); hit(g, e, Math.round(R(g, e.def.dmg) * 1.5)); return true; } return melee(g, e); },
+  ambusher: (g, e) => { if (e.ai.hidden && adj(g, e)) { e.ai.hidden = false; g.say(`${j(e.def.name, '이가')} 물속에서 튀어나왔다!`, 'bad'); hit(g, e, Math.round(R(g, e.def.dmg) * 1.5)); return true; } return melee(g, e); },
   thief: (g, e) => {
     if (e.ai.state === 'flee') { if (!sees(g, e)) { e.ai.gone = (e.ai.gone || 0) + 1; if (e.ai.gone > 6) { e.alive = false; g.events.push({ type: 'vanish', ent: e }); g.say(`${j(e.def.name, '이가')} 금화 ${e.stolen}개를 들고 사라졌다`, 'bad'); } } return stepAway(g, e, g.player.x, g.player.y); }
     if (adj(g, e)) { const d = hit(g, e, R(g, e.def.dmg)); if (d > 0 && g.run.gold > 0) { const s = Math.min(g.run.gold, g.rng.int(10, 25) * g.run.tier); g.run.gold -= s; e.stolen = (e.stolen || 0) + s; g.say(`${j(e.def.name, '이가')} 금화 ${s}개를 훔쳤다!`, 'bad'); e.ai.state = 'flee'; } return true; }
@@ -267,7 +267,7 @@ export function enemyTurn(g, e) {
   perceive(g, e);
   const st = e.ai.state;
   if (st === 'sleep') return;
-  if (st === 'wander') { if (e.def.ai === 'ambusher' && [T.GRASS, T.WATER].includes(g.tile(e.x, e.y))) { e.ai.hidden = true; return; } wander(g, e); return; }
+  if (st === 'wander') { if (e.def.ai === 'ambusher' && g.tile(e.x, e.y) === T.WATER) { e.ai.hidden = true; return; } wander(g, e); return; }
   if (st === 'flee' && e.def.ai !== 'thief') { if (!stepAway(g, e, g.player.x, g.player.y)) melee(g, e); return; }
   // 추적: 플레이어를 못 보면 마지막 위치로
   if (st === 'hunt' && !sees(g, e) && e.ai.lastSeen && !(e.def.ai === 'phaser') && !adj(g, e)) { const [lx, ly] = e.ai.lastSeen; if (e.x === lx && e.y === ly) { e.ai.lost += 2; return; } stepToward(g, e, lx, ly); return; }

@@ -231,7 +231,8 @@ function paint(lvl, r) {
     // 물웅덩이·풀숲: 노이즈 덩어리로
     const seed = r.int(0, 1e6);
     if (r.chance(tier.water)) { const ox = r.float() * 50, oy = r.float() * 50; for (const [x, y] of cells) if (tiles[I(x, y)] === T.FLOOR && noise(x * 0.35 + ox, y * 0.35 + oy, seed) > 0.56) tiles[I(x, y)] = T.WATER; }
-    if (r.chance(tier.grass)) { const ox = r.float() * 50, oy = r.float() * 50; for (const [x, y] of cells) if (tiles[I(x, y)] === T.FLOOR && noise(x * 0.4 + ox, y * 0.4 + oy, seed + 7) > 0.55) tiles[I(x, y)] = T.GRASS; }
+    // 수풀은 없앴다 (2026-12-30): 시야를 가리는 칸 없이 그냥 걸어 다니는 바닥만 남긴다
+    if (false && r.chance(tier.grass)) { const ox = r.float() * 50, oy = r.float() * 50; for (const [x, y] of cells) if (tiles[I(x, y)] === T.FLOOR && noise(x * 0.4 + ox, y * 0.4 + oy, seed + 7) > 0.55) tiles[I(x, y)] = T.GRASS; }
     // 장식(지나갈 수 있음): 1 뼈, 2 잔해, 3 촛대/수정, 4 금화 더미, 5 이끼
     for (const [x, y] of cells) if (tiles[I(x, y)] === T.FLOOR && r.chance(0.07)) deco[I(x, y)] = r.int(1, 5);
   }

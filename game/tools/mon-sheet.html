@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>SD monsters</title>
+<body style="background:#2a2a30;color:#ddd;font:12px sans-serif;margin:0">
+<canvas id="c"></canvas>
+<script type="module">
+import { sdFrame, clipInfo, SD_MONSTERS, SD_CLASSES } from '../src/game/art/sd.js';
+const q = new URLSearchParams(location.search); const z = +(q.get('z') || 2);
+const ids = q.get('ids') ? q.get('ids').split(',') : [...SD_CLASSES, ...SD_MONSTERS];
+const clips = (q.get('clips') || 'idle').split(','); const cols = +(q.get('cols') || 9); const cell = 84 * z;
+const c = document.getElementById('c'); c.width = cols * cell; c.height = Math.ceil(ids.length * clips.length / cols) * (cell + 14);
+const x = c.getContext('2d'); x.imageSmoothingEnabled = false; let i = 0;
+for (const id of ids) for (const n of clips) { const ox = (i % cols) * cell, oy = Math.floor(i / cols) * (cell + 14); x.fillStyle = '#ccc'; x.fillText(id, ox + 4, oy + 11);
+  try { const im = sdFrame(id, n, +(q.get('t') || 0.2) * clipInfo(n, id).dur); x.drawImage(im, ox, oy + 14, im.width * z, im.height * z); } catch (e) { x.fillStyle = 'red'; x.fillText(e.message.slice(0, 40), ox + 4, oy + 40); console.error(id, e); } i++; }
+window.done = true;
+</script>
