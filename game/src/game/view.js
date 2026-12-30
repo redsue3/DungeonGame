@@ -5,6 +5,7 @@ import { T } from './levelgen.js';
 import { TileArt } from './art/tiles.js';
 import { PropArt, IconArt } from './art/props.js';
 import { creatureFrames } from './art/creatures.js';
+import { illustImg, drawIllust } from './art/illust.js';
 import { sdFrame, clipInfo, SD_MONSTERS } from './art/sd.js';
 import { sizeOf } from './art/creatures.js';
 import { Ground } from './art/ground.js';
@@ -287,6 +288,11 @@ export class WorldView {
     else if (e.ai?.windup || e.ai?.state === 'hunt') { name = 'ready'; }
     if (!(v.lunge && v.lunge.t > 0)) v.atkAltNext = true; else if (v.atkAltNext) { v.atkAlt = !v.atkAlt; v.atkAltNext = false; }
     if (e.ai?.windup) ox += Math.sin(this.time * 60) * 1.2;
+    const ill = illustImg(e.type);
+    if (ill) { const H0 = v.hurtBig ? 0.45 : 0.3; const u = name === 'death' ? Math.min(1, v.dead * 2.2) : name.startsWith('hurt') ? (H0 - v.hurt) / H0 : (v.lunge && v.lunge.t > 0) ? v.lunge.t / v.lunge.dur : 0;
+      const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1; const bx0 = v.x + S / 2, by0 = v.y + S - 2;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx0, by0 - 3, size * 0.26, size * 0.07, 0, 0, Math.PI * 2); ctx.fill();
+      drawIllust(ctx, e.type, ill, bx0, by0 - 2, size, { name, u, t, dir: name.startsWith('hurt') ? (v.hurtDir || fx) * -1 : fx, flip: fx < 0 }); return; }
     const bx = v.x + S / 2 + ox, by = v.y + S - 2 + oy;
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx, by - 3, size * 0.2, size * 0.06, 0, 0, Math.PI * 2); ctx.fill();
     if (e.rare || e.boss) { const r = size * 0.42 + Math.sin(this.time * 5) * 3; const gr = ctx.createRadialGradient(bx, by - size * 0.4, r * 0.2, bx, by - size * 0.4, r); gr.addColorStop(0, e.boss ? 'rgba(255,60,60,0.25)' : 'rgba(255,210,80,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(bx - r, by - size * 0.4 - r, r * 2, r * 2); }
@@ -308,6 +314,11 @@ export class WorldView {
       // 가만히 오래 있으면 두리번거리거나 기지개
       if (!fight && !tired && v.idle > 6) { this.pose(e, (Math.floor(v.idle) % 2) ? 'idle_look' : 'idle_stretch'); v.idle = -4; }
     }
+    const ill = illustImg(cls);
+    if (ill) { const bx0 = v.x + S / 2, by0 = v.y + S - 2; const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1;
+      const u = v.clip && v.clip.name === name ? v.clip.t / (v.clip.dur || 1) : 0;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx0, by0 - 3, size * 0.22, size * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+      drawIllust(ctx, cls, ill, bx0, by0 - 2, size, { name, u, t, dir: name.startsWith('hurt') ? -fx : fx, flip: fx < 0 }); return; }
     const img = sdFrame(cls, name, t);
     const bx = v.x + S / 2, by = v.y + S - 2;
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx, by - 3, size * 0.2, size * 0.06, 0, 0, Math.PI * 2); ctx.fill();
