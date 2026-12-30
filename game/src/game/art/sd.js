@@ -3,7 +3,7 @@
 import { CFG } from '../config.js';
 import { pixelize } from './pixelize.js';
 
-export const SD_RES = 4; const PX_N = 2; // 4배로 그려 2칸씩 묶는다 → 80칸 캐릭터가 160픽셀 픽셀아트 (참고 그림과 같은 밀도)
+export const SD_RES = 6; const PX_N = 2; // 6배로 그려 2칸씩 묶는다 → 80칸 캐릭터가 240픽셀 픽셀아트
 export const SD_CLASSES = ['warrior', 'rogue', 'mage', 'paladin'];
 const U = CFG.UNIT || 80; const FPS = 12; const LW = 0.75;
 
@@ -120,6 +120,12 @@ function hairFront(ctx, h, q) {
   for (let i = 0; i < tips.length; i++) { const [tx, ty] = tips[i], [rx, ry] = roots[i], [nx, ny] = roots[i + 1]; p.quadraticCurveTo(rx + 0.6, (ry + ty) / 2 + 1, tx, ty); p.quadraticCurveTo(nx + 1.4, (ny + ty) / 2, nx, ny); }
   p.quadraticCurveTo(30.4, 38, 29.4, 45.5); p.quadraticCurveTo(27, 42, 26.4, 39); p.closePath();
   cel(ctx, p, c, { d: 1.2 }); strands(ctx, p, c, 27, 56, 17, 33, 7);
+  // 앞머리 다발: 끝마다 따로 그린 다발(밝은 쪽·그늘 쪽·결 사이 어두운 선)로 손으로 찍은 듯한 층을 만든다
+  { const deep = darker(darker(c)); const all = [[55, 40.5, 3.4], ...tips.map(([x, y]) => [x, y, 3.6]), [29.6, 41, 3.4]];
+    all.forEach(([tx, ty, w], i) => { const top = 20 + Math.abs(tx - 42) * 0.12; const cx = tx + (tx - 42) * 0.12; const k = P(); k.moveTo(cx - w, top); k.quadraticCurveTo(cx - w * 0.9, ty - 6, tx, ty + 0.4); k.quadraticCurveTo(cx + w * 0.8, ty - 5, cx + w, top); k.closePath();
+      ctx.save(); ctx.clip(p); ctx.fillStyle = c[0]; ctx.fill(k); ctx.clip(k); ctx.fillStyle = c[1]; ctx.fillRect(cx + w * 0.25, top, w, 40); ctx.fillStyle = deep[1]; ctx.fillRect(cx + w * 0.7, ty - 7, w, 12);
+      ctx.fillStyle = c[2]; ctx.fillRect(cx - w * 0.55, top + 3 + (i % 3), w * 0.45, (ty - top) * 0.35); ctx.restore();
+      ctx.save(); ctx.clip(p); ctx.strokeStyle = deep[1]; ctx.lineWidth = 0.55; ctx.beginPath(); ctx.moveTo(cx + w, top + 2); ctx.quadraticCurveTo(cx + w * 0.8, ty - 5, tx + 0.3, ty); ctx.stroke(); ctx.restore(); }); }
   // 옆머리: 얼굴 양옆으로 길게 내려와 얼굴을 감싼다
   if (!h.mon || h.style !== 'none') for (const [x0, x1, len, d] of [[52.2, 57.4, 51, 1], [26, 30.8, 48, -1]]) { const sl = P(); sl.moveTo(x0, 27); sl.quadraticCurveTo(x1 + d * 0.8, 33, x1 + d * 0.4, len - 4); sl.quadraticCurveTo((x0 + x1) / 2 + d * 0.6, len - 2, (x0 + x1) / 2, len + 1.5); sl.quadraticCurveTo((x0 + x1) / 2 - d * 0.6, len - 3, x0 - d * 0.4, len - 6); sl.quadraticCurveTo(x0 - d * 1.4, 36, x0, 27); sl.closePath(); cel(ctx, sl, c, { d: 0.9 }); strands(ctx, sl, c, Math.min(x0, x1), Math.max(x0, x1), 28, len, 2); }
   ctx.strokeStyle = c[1]; ctx.lineWidth = 0.55; ctx.lineCap = 'round';
@@ -239,13 +245,13 @@ function limb(ctx, sx, sy, a1, a2, l1, l2, r1, r2, c1, c2) {
 }
 function leg(ctx, h, side, a1, a2, back) {
   const sx = side > 0 ? 42 : 38.4, sy = 62.5; const tint = back ? darker : (c) => c;
-  const L = limb(ctx, sx, sy, a1, a2, 6.6, 6.4, 2.05, 1.75, tint(h.thigh), tint(h.shin));
+  const L = limb(ctx, sx, sy, a1, a2, 8.3, 8.1, 2.1, 1.75, tint(h.thigh), tint(h.shin));
   if (h.stripes) { ctx.save(); ctx.clip(capsule(L.ex, L.ey, L.hx, L.hy, 1.85, 1.75)); ctx.strokeStyle = 'rgba(240,240,255,0.85)'; ctx.lineWidth = 0.9; for (let k = 0; k < 4; k++) { const t = 0.2 + k * 0.22; const x = L.ex + (L.hx - L.ex) * t, y = L.ey + (L.hy - L.ey) * t; ctx.beginPath(); ctx.moveTo(x - 3, y); ctx.lineTo(x + 3, y); ctx.stroke(); } ctx.restore(); }
   const fa = (a1 + a2) * 0.35; const b = P(); b.moveTo(L.hx - 2.2, L.hy - 2.6); b.lineTo(L.hx + 2, L.hy - 2.6); b.quadraticCurveTo(L.hx + 4.6, L.hy - 0.6, L.hx + 4.4, L.hy + 1.6); b.lineTo(L.hx - 2.4, L.hy + 1.8); b.closePath();
   ctx.save(); ctx.translate(L.hx, L.hy); ctx.rotate(-fa); ctx.translate(-L.hx, -L.hy); cel(ctx, b, tint(h.boot), { d: 0.7 }); ctx.restore();
 }
 function arm(ctx, h, side, a1, a2, back) {
-  const sx = side > 0 ? 44.6 : 35.6, sy = 51.2; const tint = back ? darker : (c) => c;
+  const sx = side > 0 ? 45.6 : 34.8, sy = 51.2; const tint = back ? darker : (c) => c;
   const L = limb(ctx, sx, sy, a1, a2, 5.4, 5, 1.7, h.wide ? 2.4 : 1.45, tint(h.sleeve), tint(h.wide ? h.sleeve : h.glove));
   if (h.wide) { const [dx, dy] = dir(L.fa); cel(ctx, ell(L.hx - dx * 0.8, L.hy - dy * 0.8, 2.6, 1.2, Math.atan2(dy, dx) + Math.PI / 2), tint(WHITE), { d: 0.4, lw: 0.5 }); }
   cel(ctx, ell(L.hx, L.hy, 1.75, 1.75), tint(h.wide ? SK : h.glove), { d: 0.5, lw: 0.6 });
@@ -359,26 +365,28 @@ function fxDraw(ctx, h, q, Lf, tt) {
 }
 
 // ───────── 한 자세 그리기 ─────────
+const HEAD = 0.84;
 const LONG = new Set(['staff', 'greatsword', 'axe', 'spear', 'scythe', 'club']);
 export function drawSD(ctx, cls, q, tt = 0) {
   const h = HEROES[cls] || HEROES.warrior; SK = h.skin || SKIN; ctx.save(); ctx.scale(SD_RES, SD_RES); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  ctx.save(); if (h.bulky) { ctx.translate(40, 77); ctx.scale(1.12, 1.06); ctx.translate(-40, -77); }
+  ctx.save(); if (h.bulky) { ctx.translate(40, 77); ctx.scale(1.12, 1.06); ctx.translate(-40, -77); } ctx.translate(0, -3.2);
   ctx.translate(40 + (q.x || 0), 77 + (q.y || 0)); ctx.rotate(q.lean || 0); ctx.scale(1 + (q.sq || 0), 1 - (q.sq || 0)); ctx.translate(-40, -77);
-  const hd = () => { ctx.save(); ctx.translate(40.6 + (q.hx || 0), 48 + (q.hy || 0)); ctx.rotate(q.ht || 0); ctx.translate(-40.6, -48); };
+  // 머리는 목 기준으로 0.84배: 얼굴이 몸에 비해 너무 크지 않게 (2026-12-30 비율 조정)
+  const hd = () => { ctx.save(); ctx.translate(40.6 + (q.hx || 0), 49.6 + (q.hy || 0)); ctx.rotate(q.ht || 0); ctx.scale(HEAD, HEAD); ctx.translate(-40.6, -48); };
   hd(); if (!h.bald) hairBack(ctx, h, q); accessoryBack(ctx, h, q); ctx.restore();
   scarfTail(ctx, h, q);
   const Lb = arm(ctx, h, -1, q.ab1, q.ab2, true);
   const shieldFront = h.weapon === 'mace' && q.ab1 > 1.0;
   if (!shieldFront) weapon(ctx, h, Lb, q, true);
   if (!h.ghost) leg(ctx, h, -1, q.lb1, q.lb2, true);
-  torso(ctx, h, q);
+  ctx.save(); ctx.translate(40.3, 0); ctx.scale(1.16, 1); ctx.translate(-40.3, 0); torso(ctx, h, q); ctx.restore();
   if (!h.ghost) leg(ctx, h, 1, q.lf1, q.lf2, false);
   if (shieldFront) weapon(ctx, h, Lb, q, true);
   cel(ctx, capsule(40.4, 45, 40.4, 49.6, 1.7, 1.7), SK, { d: 0.6 });
-  hd(); face(ctx, h, q); if (!h.bald) hairFront(ctx, h, q); accessory(ctx, h, q, h.acc); if (h.acc2) accessory(ctx, h, q, h.acc2); ctx.restore();
+  hd(); ctx.save(); ctx.translate(41.5, 39); ctx.scale(0.92, 0.94); ctx.translate(-41.5, -39); face(ctx, h, q); ctx.restore(); if (!h.bald) hairFront(ctx, h, q); accessory(ctx, h, q, h.acc); if (h.acc2) accessory(ctx, h, q, h.acc2); ctx.restore();
   // 긴 무기(대검·지팡이)는 손 뒤로, 짧은 무기는 손 앞으로
   let Lf;
-  if (LONG.has(h.weapon)) { weapon(ctx, h, limbEnd(44.6, 51.2, q.af1, q.af2, 5.4, 5), q, false); Lf = arm(ctx, h, 1, q.af1, q.af2, false); }
+  if (LONG.has(h.weapon)) { weapon(ctx, h, limbEnd(45.6, 51.2, q.af1, q.af2, 5.4, 5), q, false); Lf = arm(ctx, h, 1, q.af1, q.af2, false); }
   else { Lf = arm(ctx, h, 1, q.af1, q.af2, false); weapon(ctx, h, Lf, q, false); }
   heldItem(ctx, Lf, q.item);
   ctx.restore();
@@ -533,12 +541,12 @@ const cache = new Map(); let layer = null;
 const PIXEL = typeof location === 'undefined' || new URLSearchParams(location.search).get('pixel') !== '0';
 // 쓰러진 뒤 몸이 빛 조각으로 흩어져 위로 날아간다
 function dissolve(cv, d) {
-  const c = cv.getContext('2d'); const W = cv.width, H = cv.height; const src = c.getImageData(0, 0, W, H); const s = src.data; const o = new Uint8ClampedArray(s.length);
+  const c = cv.getContext('2d'); const W = cv.width, H = cv.height; const K = W / 80, B = Math.max(2, Math.round(K * 1.5)); const src = c.getImageData(0, 0, W, H); const s = src.data; const o = new Uint8ClampedArray(s.length);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = (y * W + x) * 4; if (!s[k + 3]) continue;
-    const h = ((((x >> 1) * 73856093) ^ ((y >> 1) * 19349663)) >>> 0) % 1000 / 1000; const start = (1 - (y / H)) * 0.35 + h * 0.45; const u = (d - start) / 0.3;
+    const h = ((((x / B | 0) * 73856093) ^ ((y / B | 0) * 19349663)) >>> 0) % 1000 / 1000; const start = (1 - (y / H)) * 0.35 + h * 0.45; const u = (d - start) / 0.3;
     if (u <= 0) { o.set(s.subarray(k, k + 4), k); continue; } if (u >= 1) continue;
     // 두 칸씩 덩어리로 움직여 반짝이 가루처럼 보이지 않게
-    const nx = x + Math.round(Math.sin(h * 40) * u * 6), ny = y - Math.round(u * u * 26); if (nx < 0 || ny < 0 || nx >= W) continue;
+    const nx = x + Math.round(Math.sin(h * 40) * u * 6 * K), ny = y - Math.round(u * u * 26 * K); if (nx < 0 || ny < 0 || nx >= W) continue;
     const t = (ny * W + nx) * 4; const m = Math.min(1, u * 1.6); o[t] = s[k] + (190 - s[k]) * m; o[t + 1] = s[k + 1] + (225 - s[k + 1]) * m; o[t + 2] = s[k + 2] + (255 - s[k + 2]) * m; o[t + 3] = 255 * (1 - u * u); }
   c.putImageData(new ImageData(o, W, H), 0, 0);
 }

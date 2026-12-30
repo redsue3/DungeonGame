@@ -34,7 +34,7 @@ export class App {
     canvas.addEventListener('mousemove', (e) => { this.mouse = [e.offsetX, e.offsetY]; });
     canvas.addEventListener('mousedown', (e) => this.onClick(e));
     canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); this.cancel(); });
-    canvas.addEventListener('wheel', (e) => { if (this.mode === 'play' && this.view) { this.view.zoom = Math.max(1, Math.min(3, this.view.zoom + (e.deltaY < 0 ? 1 : -1))); } }, { passive: true });
+    canvas.addEventListener('wheel', (e) => { if (this.mode === 'play' && this.view) { this.view.zoom = Math.max(1, Math.min(3, this.view.zoom + (e.deltaY < 0 ? 0.5 : -0.5))); } }, { passive: true });
     const q = new URLSearchParams(location.search); if (q.get('seed')) this.seedText = q.get('seed'); if (q.get('cls') && CLASSES[q.get('cls')]) this.start(q.get('cls'));
     this.last = performance.now(); requestAnimationFrame((t) => this.frame(t));
   }
@@ -44,7 +44,7 @@ export class App {
 
   start(cls) {
     const seed = Number(this.seedText) || Math.floor(Math.random() * 1e6);
-    const q = new URLSearchParams(location.search); this.game = new Game({ cls, seed, startTier: +q.get('tier') || 1, startFloor: +q.get('floor') || 1 }); this.view = new WorldView(this.game); this.view.zoom = this.H >= 1300 ? 2 : 1; this.mode = 'play'; this.sel = -1; this.auto = null;
+    const q = new URLSearchParams(location.search); this.game = new Game({ cls, seed, startTier: +q.get('tier') || 1, startFloor: +q.get('floor') || 1 }); this.view = new WorldView(this.game); this.view.zoom = this.H >= 1300 ? 2.5 : this.H >= 760 ? 1.5 : 1; this.mode = 'play'; this.sel = -1; this.auto = null;
     this.view.consume(this.game.events, (n) => this.sfx.play(n)); this.game.events.length = 0; this.sfx.play('stairs'); this.tut.reset(); this.tut.check(this.game);
   }
 
@@ -61,8 +61,8 @@ export class App {
     if (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') { this.mode = 'map'; return; }
     if (e.key === 'h' || e.key === 'H' || e.key === '?' || e.key === 'F1' || e.key === 'ㅗ') { e.preventDefault(); this.mode = 'help'; return; }
     if (e.key === 'Escape') { this.cancel(); return; }
-    if (e.key === '+' || e.key === '=') { this.view.zoom = Math.min(3, this.view.zoom + 1); return; }
-    if (e.key === '-') { this.view.zoom = Math.max(1, this.view.zoom - 1); return; }
+    if (e.key === '+' || e.key === '=') { this.view.zoom = Math.min(3, this.view.zoom + 0.5); return; }
+    if (e.key === '-') { this.view.zoom = Math.max(1, this.view.zoom - 0.5); return; }
     this.auto = null;
     const num = parseInt(e.key, 10);
     if (num >= 1 && num <= 8 && !e.code.startsWith('Numpad')) { this.pickCard(num - 1); return; }

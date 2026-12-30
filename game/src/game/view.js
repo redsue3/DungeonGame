@@ -8,6 +8,8 @@ import { creatureFrames } from './art/creatures.js';
 import { sdFrame, clipInfo, SD_MONSTERS } from './art/sd.js';
 import { sizeOf } from './art/creatures.js';
 import { Ground } from './art/ground.js';
+// SD 캐릭터는 칸보다 조금 크게 그린다 (픽셀이 더 많이 보이게)
+const SD_SCALE = 1.25;
 const GROUND_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('ground') !== '0';
 import { CARDS } from './data/cards.js';
 import { palette } from './art/palettes.js';
@@ -288,9 +290,9 @@ export class WorldView {
     const bx = v.x + S / 2 + ox, by = v.y + S - 2 + oy;
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx, by - 3, size * 0.2, size * 0.06, 0, 0, Math.PI * 2); ctx.fill();
     if (e.rare || e.boss) { const r = size * 0.42 + Math.sin(this.time * 5) * 3; const gr = ctx.createRadialGradient(bx, by - size * 0.4, r * 0.2, bx, by - size * 0.4, r); gr.addColorStop(0, e.boss ? 'rgba(255,60,60,0.25)' : 'rgba(255,210,80,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(bx - r, by - size * 0.4 - r, r * 2, r * 2); }
-    const img = sdFrame(e.type, name, t, size); const sy = by - size + 4 * size / 80;
-    ctx.save(); ctx.imageSmoothingEnabled = false;
-    if ((v.facing || e.facing || 1) < 0) { ctx.translate(bx, 0); ctx.scale(-1, 1); ctx.drawImage(img, -size / 2, sy, size, size); } else ctx.drawImage(img, bx - size / 2, sy, size, size);
+    const img = sdFrame(e.type, name, t, size); const D = size * SD_SCALE; const sy = by - D + 4 * D / 80;
+    ctx.save(); { const sc = ctx.getTransform().a; ctx.imageSmoothingEnabled = D * sc < img.width * 0.99; ctx.imageSmoothingQuality = 'high'; }
+    if ((v.facing || e.facing || 1) < 0) { ctx.translate(bx, 0); ctx.scale(-1, 1); ctx.drawImage(img, -D / 2, sy, D, D); } else ctx.drawImage(img, bx - D / 2, sy, D, D);
     ctx.restore();
     if (e.block > 0 && e.alive) { const pul = 0.5 + Math.sin(this.time * 4) * 0.12; ctx.save(); ctx.globalCompositeOperation = 'lighter'; const gr = ctx.createRadialGradient(bx, by - size * 0.4, size * 0.15, bx, by - size * 0.4, size * 0.44); gr.addColorStop(0, 'rgba(90,160,255,0)'); gr.addColorStop(0.8, `rgba(110,180,255,${0.18 * pul})`); gr.addColorStop(1, `rgba(170,220,255,${0.5 * pul})`); ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(bx, by - size * 0.4, size * 0.34, size * 0.46, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
   }
@@ -309,9 +311,9 @@ export class WorldView {
     const img = sdFrame(cls, name, t);
     const bx = v.x + S / 2, by = v.y + S - 2;
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx, by - 3, size * 0.2, size * 0.06, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.save(); ctx.imageSmoothingEnabled = false;
-    const sy = by - size + 4;
-    if ((v.facing || e.facing || 1) < 0) { ctx.translate(bx, 0); ctx.scale(-1, 1); ctx.drawImage(img, -size / 2, sy, size, size); } else ctx.drawImage(img, bx - size / 2, sy, size, size);
+    const D = size * SD_SCALE; const sy = by - D + 4 * D / 80;
+    ctx.save(); { const sc = ctx.getTransform().a; ctx.imageSmoothingEnabled = D * sc < img.width * 0.99; ctx.imageSmoothingQuality = 'high'; }
+    if ((v.facing || e.facing || 1) < 0) { ctx.translate(bx, 0); ctx.scale(-1, 1); ctx.drawImage(img, -D / 2, sy, D, D); } else ctx.drawImage(img, bx - D / 2, sy, D, D);
     ctx.imageSmoothingEnabled = false; ctx.restore();
     if (e.block > 0 && e.alive) { const pul = 0.5 + Math.sin(this.time * 4) * 0.12; ctx.save(); ctx.globalCompositeOperation = 'lighter'; const gr = ctx.createRadialGradient(bx, by - size * 0.4, size * 0.15, bx, by - size * 0.4, size * 0.44); gr.addColorStop(0, 'rgba(90,160,255,0)'); gr.addColorStop(0.8, `rgba(110,180,255,${0.18 * pul})`); gr.addColorStop(1, `rgba(170,220,255,${0.5 * pul})`); ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(bx, by - size * 0.4, size * 0.34, size * 0.46, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
   }
