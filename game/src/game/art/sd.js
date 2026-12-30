@@ -40,6 +40,16 @@ function mon(o) {
   const top = o.top || pal(0x5a4a3a);
   return { mon: true, noBlush: true, noAhoge: true, skin: SKN.human, hair: pal(0x3a2e2a), style: 'none', hairLen: 37, top, plate: o.plate || top, trim: pal(0x8a6a3a), skirt: o.skirt || top, shorts: true, sleeve: top, glove: pal(0x5a3e2a), thigh: pal(0x4a3a30), shin: pal(0x4a3a30), boot: pal(0x3a2a22), eye: [0xe0c060, 0x6a4010], acc: null, accC: pal(0x444444), weapon: 'greatsword', base: 'warrior', ...o };
 }
+// 체형: [가로, 세로, 머리 크기]. 발끝을 기준으로 늘리거나 줄여 적마다 실루엣이 다르게 보이게
+const BUILD = {
+  thief: [0.92, 1.0, 1], bandit_raider: [1.08, 1.02, 0.96],
+  goblin_scout: [0.95, 0.8, 1.12], goblin_slinger: [0.92, 0.78, 1.12], goblin_chief: [1.08, 0.86, 1.1],
+  orc_grunt: [1.22, 1.08, 0.88], orc: [1.28, 1.12, 0.86], orc_warchief: [1.36, 1.2, 0.86],
+  skeleton: [0.82, 1.04, 0.92], skeleton_knight: [1.02, 1.1, 0.88], ghoul: [0.94, 0.9, 1], cursed_warrior: [1.08, 1.1, 0.88],
+  fallen_knight: [1.12, 1.14, 0.86], death_knight: [1.24, 1.24, 0.84],
+  shadow_witch: [0.9, 1.1, 0.94], witch_queen: [0.94, 1.16, 0.92], necromancer: [0.88, 1.14, 0.9],
+  vault_warden: [1.3, 1.22, 0.82], demon_lord: [1.34, 1.3, 0.84], wraith: [1, 1.12, 0.9], ash_wraith: [1.06, 1.18, 0.88],
+};
 const IRON = pal(0x8e98a8, { shade: 0.25 }); const DARKIRON = pal(0x4a4e60, { shade: 0.3, light: 0.25 }); const RUST = pal(0x9a5a3a);
 const MON = {
   thief: mon({ base: 'rogue', weapon: 'daggers', top: pal(0x46465a), acc: 'hoodup', accC: pal(0x34344a), bald: true, glove: BLACK, thigh: BLACK, shin: BLACK, eye: [0xe0d070, 0x705010], mask: true }),
@@ -64,6 +74,7 @@ const MON = {
   wraith: mon({ skin: pal(0x2a2a40), face: 'void', base: 'mage', weapon: 'none', top: pal(0xb8c8e8, { shade: 0.2 }), skirt: pal(0xb8c8e8, { shade: 0.2 }), longSkirt: true, shorts: false, wide: true, acc: 'hoodup', accC: pal(0xc8d4f0, { shade: 0.2 }), bald: true, eye: [0x80f0ff, 0x2080c0], ghost: true }),
   ash_wraith: mon({ skin: pal(0x2a2024), face: 'void', base: 'mage', weapon: 'scythe', top: pal(0x6a6068), skirt: pal(0x6a6068), longSkirt: true, shorts: false, wide: true, acc: 'hoodup', accC: pal(0x5a5058), bald: true, eye: [0xff8040, 0xa03000], ghost: true }),
 };
+for (const k in BUILD) if (MON[k]) MON[k].build = BUILD[k];
 Object.assign(HEROES, MON);
 export const SD_MONSTERS = new Set(Object.keys(MON));
 const poseCls = (cls) => HEROES[cls]?.base || cls;
@@ -382,10 +393,10 @@ const HEAD = 0.9;
 const LONG = new Set(['staff', 'greatsword', 'axe', 'spear', 'scythe', 'club']);
 export function drawSD(ctx, cls, q, tt = 0) {
   const h = HEROES[cls] || HEROES.warrior; SK = h.skin || SKIN; ctx.save(); ctx.scale(SD_RES, SD_RES); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  ctx.save(); if (h.bulky) { ctx.translate(40, 77); ctx.scale(1.12, 1.06); ctx.translate(-40, -77); } ctx.translate(0, -1.6);
+  ctx.save(); { const b = h.build || (h.bulky ? [1.12, 1.06, 1] : null); if (b) { ctx.translate(40, 77); ctx.scale(b[0], b[1]); ctx.translate(-40, -77); } } ctx.translate(0, -1.6);
   ctx.translate(40 + (q.x || 0), 77 + (q.y || 0)); ctx.rotate(q.lean || 0); ctx.scale(1 + (q.sq || 0), 1 - (q.sq || 0)); ctx.translate(-40, -77);
   // 머리는 목 기준으로 0.84배: 얼굴이 몸에 비해 너무 크지 않게 (2026-12-30 비율 조정)
-  const hd = () => { ctx.save(); ctx.translate(40.6 + (q.hx || 0), 51.4 + (q.hy || 0)); ctx.rotate(q.ht || 0); ctx.scale(HEAD, HEAD); ctx.translate(-40.6, -48); };
+  const hd = () => { ctx.save(); ctx.translate(40.6 + (q.hx || 0), 51.4 + (q.hy || 0)); ctx.rotate(q.ht || 0); { const hs = HEAD * (h.build ? h.build[2] / Math.sqrt(h.build[0] * h.build[1]) * 1.0 : 1); ctx.scale(hs, hs); } ctx.translate(-40.6, -48); };
   hd(); if (!h.bald) hairBack(ctx, h, q); accessoryBack(ctx, h, q); ctx.restore();
   scarfTail(ctx, h, q);
   const Lb = arm(ctx, h, -1, q.ab1, q.ab2, true);
@@ -565,14 +576,24 @@ function dissolve(cv, d) {
 }
 // 유령: 아래로 갈수록 투명해진다
 function ghostFade(cv) { const c = cv.getContext('2d'); const d = c.getImageData(0, 0, cv.width, cv.height); const H = cv.height; for (let y = 0; y < H; y++) { const a = Math.max(0, Math.min(1, (H * 0.97 - y) / (H * 0.22))); for (let x = 0; x < cv.width; x++) { const k = (y * cv.width + x) * 4; d.data[k + 3] *= ((x + y) & 1) && a < 0.6 ? 0 : Math.max(a, 0.0) > 0.3 ? 1 : 0; } } c.putImageData(d, 0, 0); }
+// 프레임 수를 적게: 동작마다 몇 장만 그려 딱딱 끊어지는 도트 게임 느낌으로 (?fps=12 로 예전처럼 부드럽게)
+const FPS_OVERRIDE = typeof location !== 'undefined' ? +new URLSearchParams(location.search).get('fps') || 0 : 0;
+function clipFps(name, clip) {
+  if (FPS_OVERRIDE) return FPS_OVERRIDE;
+  if (clip.fps) return clip.fps;
+  if (name.startsWith('walk')) return 8;              // 걷기 4장
+  if (name === 'death') return 6;                      // 쓰러짐은 천천히, 흩어지는 부분만 장수가 늘어남
+  if (clip.loop) return name === 'idle' || name === 'idle_look' || name === 'sleep' || name === 'rest' ? 2.5 : 4; // 숨쉬기 2~4장
+  return 9;                                            // 공격·피격 등 3~6장
+}
 export function sdFrame(cls, name, t, size = U) {
-  const clip = getClip(cls, name); const n = Math.max(1, Math.round(clip.dur * FPS)); let fi = Math.floor(t * FPS);
+  const clip = getClip(cls, name); const F = clipFps(name, clip); const n = Math.max(1, Math.round(clip.dur * F)); let fi = Math.floor(t * F);
   fi = clip.loop ? ((fi % n) + n) % n : Math.max(0, Math.min(n, fi));
   const key = `${cls}|${name}|${fi}|${size}`; if (cache.has(key)) return cache.get(key);
   const q = poseAt(cls, clip, clip.loop ? fi / n : Math.min(1, fi / n));
   const W = size * SD_RES; const out = document.createElement('canvas'); out.width = W; out.height = W;
   if (!layer || layer.width !== W) { layer = document.createElement('canvas'); layer.width = W; layer.height = W; }
-  const lc = layer.getContext('2d'); lc.clearRect(0, 0, W, W); lc.save(); lc.scale(size / U, size / U); drawSD(lc, cls, q, fi / FPS); lc.restore();
+  const lc = layer.getContext('2d'); lc.clearRect(0, 0, W, W); lc.save(); lc.scale(size / U, size / U); drawSD(lc, cls, q, fi / F); lc.restore();
   if (q.tint && q.tint[3] > 0.01) { lc.save(); lc.globalCompositeOperation = 'source-atop'; lc.fillStyle = `rgba(${q.tint[0]},${q.tint[1]},${q.tint[2]},${q.tint[3]})`; lc.fillRect(0, 0, W, W); lc.restore(); }
   const px = PIXEL ? pixelize(layer, PX_N, { rim: 0.18 }) : layer;
   if (HEROES[cls]?.ghost && PIXEL) ghostFade(px);

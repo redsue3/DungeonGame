@@ -383,14 +383,14 @@ const cache = new Map();
 // 한 생물의 프레임을 처음 쓸 때 만든다
 export function creatureFrames(id) {
   if (cache.has(id)) return cache.get(id);
-  const fn = D[id] || D.slime; const size = sizeOf(id); const R = CFG.ART_RES || 1; const frames = {};
+  const fn = D[id] || D.slime; const size = sizeOf(id); const R = PIXEL ? 6 : CFG.ART_RES || 1; const frames = {}; // 픽셀 모드: 6배로 굽고 2칸씩 묶어 주인공과 같은 3배 밀도
   for (const f of FRAMES) {
     const p = new Pix(size * R, size * R); p.k = R; const q = poseOf(f);
     fn(p, q);
     if (q.hurt) { const t = q.hurt; for (let i = 0; i < p.d.length; i += 4) if (p.d[i + 3]) { p.d[i] = Math.min(255, p.d[i] * (1 - 0.3 * t) + 90 * t); p.d[i + 1] *= 1 - 0.2 * t; p.d[i + 2] *= 1 - 0.18 * t; } }
-    frames[f] = PIXEL ? pixelize(p.toCanvas(), R, { rim: 0.12, alphaCut: 0.3 }) : (p.outline(), p.toCanvas());
+    frames[f] = PIXEL ? pixelize(p.toCanvas(), 2, { rim: 0.12, alphaCut: 0.3 }) : (p.outline(), p.toCanvas());
   }
   frames.hurt = frames.hurt0;
-  const out = { frames, size, res: PIXEL ? 1 : R }; cache.set(id, out); return out;
+  const out = { frames, size, res: PIXEL ? R / 2 : R }; cache.set(id, out); return out;
 }
 export const HAS_ART = (id) => !!D[id];
