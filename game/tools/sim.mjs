@@ -13,6 +13,7 @@ function botStep(g) {
   const p = g.player, c = g.combat;
   if (g.pendingReward) { const R = g.pendingReward;
     if (R.kind === 'shrine') g.resolveReward({ pray: true });
+    else if (R.kind === 'shop') g.resolveReward(null);
     else { const weak = g.run.deck.find(id => ['z_doubt', 'z_rot', 'w_defend', 'r_roll', 'm_ward'].includes(id)); g.resolveReward(R.canRemove && weak ? { removeInstead: weak, relic: R.relics?.[0] } : { card: R.cards?.[0], relic: R.relics?.[0] }); }
     return true; }
   const foes = g.enemies.filter(e => e.alive && (e.ai.state === 'hunt' || e.ai.state === 'flee') && g.isVisible(e.x, e.y));
@@ -39,7 +40,8 @@ function botStep(g) {
     if (bones) { const path = g.pathTo(bones.x, bones.y); if (path && path.length) return g.act({ type: 'move', dx: path[0][0] - p.x, dy: path[0][1] - p.y }) || g.act({ type: 'wait' }); }
     return g.act({ type: 'wait' });
   }
-  if (p.hp < p.maxHp * 0.5) return g.act({ type: 'wait' }); // 쉬어서 회복
+  if (p.hp < p.maxHp * 0.35 && g.run.potions > 0) return g.act({ type: 'potion' });
+  if (p.hp < p.maxHp * 0.5 && g.run.regenLeft > 0) return g.act({ type: 'wait' }); // 쉬어서 회복 (전투 뒤 몫만큼)
   const L = g.level;
   // 상자·제단
   const thing = g.items.find(it => (it.kind === 'chest' && !it.opened) || (it.kind === 'shrine' && !it.used));

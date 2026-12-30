@@ -3,6 +3,9 @@
 import { Pix, ramp, mix } from '../../engine/pixel.js';
 import { M } from './palettes.js';
 import { CFG } from '../config.js';
+import { pixelize } from './pixelize.js';
+import { BEASTS, beastFrame } from './beasts.js';
+const PIXEL = typeof location === 'undefined' || new URLSearchParams(location.search).get('pixel') !== '0';
 
 const TAU = Math.PI * 2;
 export const FRAMES = ['idle0', 'idle1', 'idle2', 'idle3', 'walk0', 'walk1', 'walk2', 'walk3', 'walk4', 'walk5', 'walk6', 'walk7', 'atk0', 'atk1', 'atk2', 'atk3', 'hurt0', 'hurt1'];
@@ -381,15 +384,15 @@ const cache = new Map();
 // 한 생물의 프레임을 처음 쓸 때 만든다
 export function creatureFrames(id) {
   if (cache.has(id)) return cache.get(id);
-  const fn = D[id] || D.slime; const size = sizeOf(id); const R = CFG.ART_RES || 1; const frames = {};
+  if (PIXEL && BEASTS.has(id)) { const size = sizeOf(id); const frames = {}; for (const f of FRAMES) frames[f] = beastFrame(id, poseOf(f), size); frames.hurt = frames.hurt0; const out = { frames, size, res: 3 }; cache.set(id, out); return out; }
+  const fn = D[id] || D.slime; const size = sizeOf(id); const R = PIXEL ? 6 : CFG.ART_RES || 1; const frames = {}; // 픽셀 모드: 6배로 굽고 2칸씩 묶어 주인공과 같은 3배 밀도
   for (const f of FRAMES) {
     const p = new Pix(size * R, size * R); p.k = R; const q = poseOf(f);
     fn(p, q);
     if (q.hurt) { const t = q.hurt; for (let i = 0; i < p.d.length; i += 4) if (p.d[i + 3]) { p.d[i] = Math.min(255, p.d[i] * (1 - 0.3 * t) + 90 * t); p.d[i + 1] *= 1 - 0.2 * t; p.d[i + 2] *= 1 - 0.18 * t; } }
-    p.outline();
-    frames[f] = p.toCanvas();
+    frames[f] = PIXEL ? pixelize(p.toCanvas(), 2, { rim: 0.12, alphaCut: 0.3 }) : (p.outline(), p.toCanvas());
   }
   frames.hurt = frames.hurt0;
-  const out = { frames, size, res: R }; cache.set(id, out); return out;
+  const out = { frames, size, res: PIXEL ? R / 2 : R }; cache.set(id, out); return out;
 }
 export const HAS_ART = (id) => !!D[id];

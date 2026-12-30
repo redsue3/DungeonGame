@@ -12,6 +12,7 @@ import { enemyTurn, planIntent, onEnemyDamaged, onEnemyDeath, wake as wakeUp } f
 
 // 지속(파워) 카드가 거는 상태. 전투가 끝나면 다른 전투용 상태와 함께 지워진다.
 const POWERS = ['inertia', 'slamPow', 'fortify', 'barricade', 'scar', 'plague', 'trapPow', 'farPow', 'sanctPow', 'overflow', 'retri'];
+const STRUCT = new Set(['chest', 'shrine', 'shop']);
 const COMBAT_STATUS = ['str', 'empower', 'venom', 'mom', 'faith', 'iceArmor', 'thorns', 'scarN', ...POWERS];
 
 let NEXT_ID = 1;
@@ -20,7 +21,7 @@ export class Game {
   constructor({ cls = 'warrior', seed = Date.now() % 1e9, tierCount = CFG.TIER_COUNT, startTier = 1, startFloor = 1 } = {}) {
     const C = CLASSES[cls];
     this.seed = seed; this.rng = new RNG(`run:${seed}`); this.tierCount = tierCount;
-    this.run = { cls, tier: startTier, floor: startFloor, gold: 0, deck: [...C.deck], relics: [], potions: 1, kills: 0, turns: 0, removedCard: false, rareKills: 0, level: 1, xp: 0, deepest: (startTier - 1) * CFG.FLOORS_PER_TIER + startFloor, bossesKilled: [] };
+    this.run = { cls, tier: startTier, floor: startFloor, gold: 0, deck: [...C.deck], relics: [C.relic].filter(Boolean), potions: 1, removals: 0, regenLeft: 0, kills: 0, turns: 0, removedCard: false, rareKills: 0, level: 1, xp: 0, deepest: (startTier - 1) * CFG.FLOORS_PER_TIER + startFloor, bossesKilled: [] };
     this.player = { id: NEXT_ID++, kind: 'player', type: cls, x: 0, y: 0, hp: C.hp, maxHp: C.hp, block: 0, status: {}, facing: 1, alive: true };
     // 카드 더미는 판 내내 이어진다. 손패는 전투가 끝나도 남고, 새로 뽑기·다시 섞기(순환)는 전투 중에만 돈다.
     this.combat = { active: false, draw: [], hand: [], discard: [], exhaust: [], charge: CFG.CHARGE_START, calm: 0, moveStreak: 0 };
@@ -34,10 +35,13 @@ export class Game {
   // ───────── 층 ─────────
   get tierInfo() { return TIERS[this.run.tier]; }
   get pal() { return this.tierInfo.pal; }
-  get handSize() { return CLASSES[this.run.cls].hand + (this.hasRelic('cracked_bell') ? 1 : 0); }
+  get handSize() { return CLASSES[this.run.cls].hand + (this.hasRelic('r_hands') ? 1 : 0); }
+  // 침식: 깊이 내려갈수록 모든 회복이 줄어든다 (1층 0% → 깊이마다 +3.5%, 최대 50%). 호박 부적이 있으면 절반
+  get erosion() { const e = Math.min(0.5, (this.depth - 1) * CFG.EROSION_PER_DEPTH); return this.hasRelic('amber') ? e / 2 : e; }
+  cardRange(card) { const r = card.range || 1; return r >= 2 && this.hasRelic('m_lens') ? r + 1 : r; }
   get chargeCap() { return CFG.CHARGE_CAP + (this.hasRelic('swift_feather') ? 1 : 0); }
-  get sight() { return CLASSES[this.run.cls].sight + (this.hasRelic('lantern') ? 2 : 0); }
-  get momCap() { return 5 + (this.player.status.inertia ? 3 : 0); }
+  get sight() { return CLASSES[this.run.cls].sight + (this.hasRelic('lantern') ? 2 : 0) + (this.hasRelic('m_lens') ? 1 : 0); }
+  get momCap() { return 5 + (this.player.status.inertia ? 3 : 0) + (this.hasRelic('w_greaves') ? 2 : 0); }
   addMom(n) { if (this.run.cls !== 'warrior' || !this.combat.active) return; const s = this.player.status; s.mom = Math.min(this.momCap, (s.mom || 0) + n); }
   hasRelic(id) { return this.run.relics.includes(id); }
 
@@ -102,7 +106,7 @@ export class Game {
     const L = this.level, r = this.rng, tier = this.tierInfo; const ent = L.rooms.find(x => x.type === 'entrance');
     const free = (x, y) => PASSABLE.has(L.tiles[y * L.W + x]) && L.tiles[y * L.W + x] !== T.ENTRANCE && L.tiles[y * L.W + x] !== T.EXIT && !this.enemyAt(x, y) && !this.itemAt(x, y) && !(x === this.player.x && y === this.player.y);
     const randomCell = (rm) => { for (let k = 0; k < 30; k++) { const c = r.pick(rm.cells); if (free(c[0], c[1])) return c; } return null; };
-    const rooms = L.rooms.filter(rm => rm !== ent && rm.type !== 'shrine' && rm.type !== 'treasure');
+    const rooms = L.rooms.filter(rm => rm !== ent && rm.type !== 'shrine' && rm.type !== 'shop' && rm.type !== 'treasure');
     // 보스
     const bossRoom = L.rooms.find(x => x.type === 'boss');
     if (bossRoom) { const b = this.spawn(tier.boss, bossRoom.center[0], bossRoom.center[1] - 1, { state: 'sleep' }); b.boss = true; this.boss = b; }
@@ -131,13 +135,13 @@ export class Game {
     if (r.chance(0.55)) { const rm = r.pick(rooms); const c = randomCell(rm); if (c) this.items.push({ kind: 'potion', x: c[0], y: c[1] }); }
     for (const rm of L.rooms) {
       if (rm.type === 'treasure') this.items.push({ kind: 'chest', x: rm.chest[0], y: rm.chest[1] });
-      if (rm.type === 'shrine') this.items.push({ kind: 'shrine', x: rm.shrine[0], y: rm.shrine[1] });
+      if (rm.type === 'shrine' || rm.type === 'shop') this.items.push({ kind: rm.type, x: rm.shrine[0], y: rm.shrine[1] });
     }
   }
 
   spawn(id, x, y, { state = 'wander' } = {}) {
     const d = ENEMIES[id]; const tierScale = 1 + (this.run.floor - 1) * 0.06;
-    const hp = Math.round(d.hp * (d.family === 'boss' ? 1 : tierScale));
+    const hp = Math.round(d.hp * (d.family === 'boss' ? 1 : tierScale) * CFG.ENEMY_HP_MULT);
     const e = { id: NEXT_ID++, kind: 'enemy', type: id, def: d, x, y, hp, maxHp: hp, block: 0, status: {}, facing: -1, alive: true, energy: 0,
       ai: { state, lastSeen: null, lost: 0, cd: {}, gen: 0, wanderTo: null }, intent: null };
     this.enemies.push(e); return e;
@@ -149,7 +153,7 @@ export class Game {
   enemyAt(x, y) { return this.enemies.find(e => e.alive && e.x === x && e.y === y); }
   itemAt(x, y) { return this.items.find(i => i.x === x && i.y === y); }
   entAt(x, y) { if (this.player.x === x && this.player.y === y) return this.player; return this.enemyAt(x, y); }
-  walkable(x, y) { const t = this.tile(x, y); if (!PASSABLE.has(t)) return false; const it = this.itemAt(x, y); return !(it && (it.kind === 'chest' || it.kind === 'shrine')); }
+  walkable(x, y) { const t = this.tile(x, y); if (!PASSABLE.has(t)) return false; const it = this.itemAt(x, y); return !(it && (STRUCT.has(it.kind))); }
   free(x, y) { return this.walkable(x, y) && !this.entAt(x, y); }
   opaque(x, y) {
     const t = this.tile(x, y);
@@ -173,7 +177,7 @@ export class Game {
     let used = false;
     if (this.player.status.stun > 0) { this.say('기절해서 움직일 수 없다', 'warn'); used = true; }
     else if (a.type === 'move') used = this.tryMove(a.dx, a.dy);
-    else if (a.type === 'wait') { used = true; if (this.combat.active && this.player.status.fortify) { this.addBlock(this.player, this.player.status.fortify); } }
+    else if (a.type === 'wait') { used = true; if (this.combat.active) { const b = (this.player.status.fortify || 0) + (this.hasRelic('w_tower') ? 4 : 0); if (b) { this.addBlock(this.player, b); this.events.push({ type: 'pose', clip: 'defend' }); } } }
     else if (a.type === 'card') used = this.playCard(a.index, a.target);
     else if (a.type === 'interact') used = this.interact();
     else if (a.type === 'potion') used = this.drinkPotion();
@@ -190,7 +194,7 @@ export class Game {
     if (e && e.ai.state !== 'bones') { if (e.ai.state === 'disguised') { onEnemyDamaged(this, e, 0, p); } this.meleeBump(e); return true; }
     if (e && e.ai.state === 'bones') { this.say('뼈 무더기를 부숴 버렸다', 'good'); this.kill(e, p, { holy: true }); this.events.push({ type: 'attack', ent: p, tx: nx, ty: ny }); return true; }
     const it = this.itemAt(nx, ny);
-    if (it && (it.kind === 'chest' || it.kind === 'shrine')) { this.openThing(it); return false; }
+    if (it && (STRUCT.has(it.kind))) { this.openThing(it); return false; }
     if (p.status.root > 0) { this.say('발이 묶여 움직일 수 없다', 'warn'); return false; }
     if (!canStep((x, y) => this.walkable(x, y), p.x, p.y, dx, dy)) return false;
     if (this.entAt(nx, ny)) return false;
@@ -208,7 +212,7 @@ export class Game {
     if (ent.kind === 'player') {
       if (this.webs[i]) { this.webs[i] = 0; ent.status.root = Math.max(ent.status.root || 0, 2); this.say('거미줄에 걸렸다! (속박 2)', 'bad'); }
       for (const it of this.items.filter(i => i.x === ent.x && i.y === ent.y)) {
-        if (it.kind === 'gold') { const g = Math.round(it.amount * (this.hasRelic('gold_tooth') ? 1.5 : 1)); this.run.gold += g; this.items.splice(this.items.indexOf(it), 1); this.say(`금화 ${g}개`, 'gold'); this.events.push({ type: 'pickup', x: ent.x, y: ent.y, kind: 'gold' }); }
+        if (it.kind === 'gold') { const g = Math.round(it.amount * (this.hasRelic('gold_tooth') ? 1.5 : 1)) || 1; this.run.gold += g; this.items.splice(this.items.indexOf(it), 1); this.say(`금화 ${g}개`, 'gold'); this.events.push({ type: 'pickup', x: ent.x, y: ent.y, kind: 'gold' }); }
         else if (it.kind === 'potion') { this.run.potions++; this.items.splice(this.items.indexOf(it), 1); this.say('치유 물약을 주웠다 (Q로 마시기)', 'good'); this.events.push({ type: 'pickup', x: ent.x, y: ent.y, kind: 'potion' }); }
       }
     }
@@ -226,13 +230,13 @@ export class Game {
     if (t === T.EXIT) { this.descend(); return false; }
     if (t === T.ENTRANCE) { this.ascend(); return false; }
     if (this.boss && !this.boss.alive && this.level.rooms.find(r => r.type === 'boss')?.exitCell?.every((v, k) => v === [p.x, p.y][k])) { this.descend(); return false; }
-    for (const [dx, dy] of DIRS8) { const it = this.itemAt(p.x + dx, p.y + dy); if (it && (it.kind === 'chest' || it.kind === 'shrine')) { this.openThing(it); return false; } }
+    for (const [dx, dy] of DIRS8) { const it = this.itemAt(p.x + dx, p.y + dy); if (it && (STRUCT.has(it.kind))) { this.openThing(it); return false; } }
     return false;
   }
 
   drinkPotion() {
     if (this.run.potions <= 0) { this.say('물약이 없다', 'warn'); return false; }
-    this.run.potions--; const h = Math.round(this.player.maxHp * 0.4); this.heal(this.player, h); this.say(`물약을 마셨다 (+${h})`, 'good'); return true;
+    this.run.potions--; this.events.push({ type: 'pose', clip: 'drink' }); const got = this.heal(this.player, Math.round(this.player.maxHp * 0.4 * (this.hasRelic('potion_belt') ? 1.5 : 1))); this.say(`물약을 마셨다 (+${got}${this.erosion > 0 ? `, 침식 ${Math.round(this.erosion * 100)}%` : ''})`, 'good'); return true;
   }
 
   openThing(it) {
@@ -242,8 +246,11 @@ export class Game {
       this.events.push({ type: 'chest', x: it.x, y: it.y });
     } else if (it.kind === 'shrine') {
       if (it.used) { this.say('제단의 빛이 꺼져 있다', 'info'); return; }
-      if (!it.relics) it.relics = this.rollRelics(3);
-      this.pendingReward = { kind: 'shrine', title: '곳간의 제단', item: it, relics: it.relics };
+      // 유물은 금화를 바친 뒤에야 셋이 드러난다 (미리 보고 고를 수 없다)
+      this.pendingReward = { kind: 'shrine', title: '곳간의 제단', item: it, relics: it.paid ? it.relics : null };
+    } else if (it.kind === 'shop') {
+      if (!it.stock) { const cards = this.rollCards(3, 'uncommon'); it.stock = { cards: cards.map(id => ({ id, price: CARDS[id].cls ? 55 : 40, sold: false })), potion: true }; }
+      this.pendingReward = { kind: 'shop', title: '떠돌이 상인', item: it };
     }
   }
 
@@ -253,7 +260,7 @@ export class Game {
     this.run.floor++;
     if (this.run.floor > CFG.FLOORS_PER_TIER) { this.run.floor = 1; this.run.tier++; }
     if (this.run.tier > this.tierCount) { this.over = { win: true }; this.say('곳간의 셈법에 처음으로 금이 갔다.', 'title'); return; }
-    const first = this.depth > this.run.deepest; if (first) { this.run.deepest = this.depth; this.heal(this.player, Math.round(this.player.maxHp * 0.2)); }
+    const first = this.depth > this.run.deepest; if (first) { this.run.deepest = this.depth; this.heal(this.player, Math.round(this.player.maxHp * 0.15)); }
     this.enterFloor('down');
   }
   ascend() {
@@ -271,7 +278,12 @@ export class Game {
     const c = this.combat; if (c.active) return;
     c.active = true; c.calm = 0; c.moveStreak = 0;
     if (this.hasRelic('war_drum')) c.charge = Math.min(this.chargeCap, c.charge + 1);
+    if (this.hasRelic('m_crystal')) c.charge = Math.min(this.chargeCap, c.charge + 1);
     let drew = 0; while (c.hand.length < this.handSize && this.drawCard()) drew++;
+    if (this.hasRelic('satchel') && this.drawCard(true)) drew++;
+    if (this.hasRelic('r_cloak')) { if (this.drawCard(true)) drew++; const p = this.player; const t = this.enemies.filter(e => e.alive && e.ai.state !== 'disguised' && this.isVisible(e.x, e.y)).sort((a, b) => cheb(a.x, a.y, p.x, p.y) - cheb(b.x, b.y, p.x, p.y))[0]; if (t) { t.status.mark = Math.max(t.status.mark || 0, 3); this.events.push({ type: 'status', x: t.x, y: t.y, k: 'mark', n: 3 }); } }
+    if (this.hasRelic('w_greaves')) this.addMom(2);
+    if (this.hasRelic('p_grail')) this.sanctify(this.player.x, this.player.y, 1, 3);
     this.say(byPlayer ? `먼저 쳤다! 전투 시작${drew ? ` — 손패를 채운다 (+${drew}장)` : ""}` : `들켰다! 전투 시작${drew ? ` — 손패를 채운다 (+${drew}장)` : ""}`, byPlayer ? 'good' : 'bad');
     this.events.push({ type: 'combat', on: true });
   }
@@ -279,6 +291,8 @@ export class Game {
   endCombat(silent = false) {
     const c = this.combat; const was = c.active;
     c.active = false; c.calm = 0;
+    // 숨 돌리기: 전투가 끝나면 최대 체력의 25%까지만 천천히 회복할 몫이 생긴다 (쌓이지 않는다)
+    if (was) this.run.regenLeft = Math.round(this.player.maxHp * CFG.REGEN_POOL);
     c.discard.push(...c.exhaust.filter(id => this.run.deck.includes(id))); c.exhaust = [];
     const ps = this.player.status; for (const k of COMBAT_STATUS) delete ps[k];
     if (was && !silent) { this.say('전투가 끝났다 — 손패는 그대로. 새 카드는 다음 전투에서 뽑는다', 'info'); this.events.push({ type: 'combat', on: false }); }
@@ -298,7 +312,7 @@ export class Game {
       if (!c.discard.length) return false;
       c.draw = this.rng.shuffle(c.discard); c.discard = [];
       this.say('덱을 다 썼다 — 버린 카드를 다시 섞는다', 'info'); this.events.push({ type: 'reshuffle' });
-      if (this.hasRelic('hourglass')) { c.charge = Math.min(this.chargeCap, c.charge + 2); this.say('모래시계: 기세 +2', 'good'); }
+      if (this.hasRelic('m_tome')) { c.charge = Math.min(this.chargeCap, c.charge + 2); this.say('낡은 마도서: 기세 +2', 'good'); }
     }
     const id = c.draw.pop(); c.hand.push(id);
     const card = CARDS[id];
@@ -320,13 +334,13 @@ export class Game {
     const [tx, ty] = target; const d = cheb(p.x, p.y, tx, ty);
     if (card.target === 'enemy') {
       const e = this.enemyAt(tx, ty); if (!e || e.ai.state === 'disguised') return { ok: false, why: '적을 골라야 한다', card };
-      if (d > (card.range || 1)) return { ok: false, why: `사거리 밖 (${card.range})`, card };
+      if (d > this.cardRange(card)) return { ok: false, why: `사거리 밖 (${this.cardRange(card)})`, card };
       if (d > 1 && !this.los(p.x, p.y, tx, ty)) return { ok: false, why: '보이지 않는다', card };
       if (card.fx.dash && d > 1 && !this.dashPath(e, card.fx.dash)) return { ok: false, why: '돌진할 길이 없다', card };
       return { ok: true, card, e };
     }
     if (card.target === 'tile') {
-      if (d > card.range || !this.isVisible(tx, ty)) return { ok: false, why: '사거리 밖', card };
+      if (d > this.cardRange(card) || !this.isVisible(tx, ty)) return { ok: false, why: '사거리 밖', card };
       if (card.fx.blink && !this.free(tx, ty)) return { ok: false, why: '빈 칸이어야 한다', card };
       if (card.fx.trap && (!this.walkable(tx, ty) || this.entAt(tx, ty) || this.traps.has(ty * this.level.W + tx))) return { ok: false, why: '덫은 빈 바닥에만 놓는다', card };
       if (!this.los(p.x, p.y, tx, ty)) return { ok: false, why: '보이지 않는다', card };
@@ -357,6 +371,8 @@ export class Game {
     // 반동·신앙은 피해 계산 전에 한꺼번에 꺼내 쓴다
     const momUsed = f.momDmg ? (p.status.mom || 0) : 0; if (f.momDmg) p.status.mom = p.status.inertia ? Math.floor(momUsed / 2) : 0;
     const faithUsed = f.faithDmg ? (p.status.faith || 0) : 0; if (f.faithDmg) p.status.faith = 0;
+    // 돌격 박차: 반동 3 이상이면 공격 카드가 반동을 모두 쓴다
+    let spurUsed = 0; if (this.hasRelic('w_banner') && card.type === 'atk' && !f.momDmg && (p.status.mom || 0) >= 3 && (f.dmg != null || f.blockDmg)) { spurUsed = p.status.mom; p.status.mom = 0; this.say(`돌격 박차! 반동 ${spurUsed}`, 'good'); }
     if (momUsed >= 3) this.say(`반동 ${momUsed}!`, 'good');
     if (f.block && f.blockDmg) { this.addBlock(p, f.block); }
     // 피해
@@ -377,6 +393,10 @@ export class Game {
           if (!e.alive) break;
           let dmg = (f.dmg || 0) + (f.blockDmg ? p.block : 0) + (p.status.str || 0) + (this.hasRelic('whetstone') ? 1 : 0) + (p.status.empower || 0);
           if (f.momDmg) dmg += momUsed * f.momDmg;
+          if (spurUsed && h === 0) dmg += spurUsed * 2;
+          if (this.hasRelic('w_mask') && p.hp <= p.maxHp / 2) dmg += 3;
+          if (this.hasRelic('m_crystal') && dist >= 4) dmg += 2;
+          if (this.hasRelic('p_halo') && e.def.undead) dmg += 4;
           if (f.missing) dmg += Math.floor((p.maxHp - p.hp) / f.missing);
           if (f.far) dmg += f.far * dist;
           if (p.status.farPow && dist >= 4) dmg += p.status.farPow;
@@ -391,7 +411,7 @@ export class Game {
           else if (f.frozenX && e.status.root > 0) dmg *= f.frozenX;
           if (e.ai.state === 'sleep') { dmg *= CFG.SURPRISE_MULT; this.say('기습!', 'good'); }
           const dealt = this.damage(e, dmg, p, { card: true, holy: !!f.holy });
-          if (this.hasRelic('vampire_fang') && dealt > 0) this.heal(p, Math.max(1, Math.round(dealt * 0.15)));
+          void dealt;
           if (f.heal && card.type === 'atk') {}
           if (p.status.venom > 0 && e.alive) { this.addStatus(e, 'poison', 2); p.status.venom--; }
         }
@@ -417,14 +437,14 @@ export class Game {
       onEnemyDamaged(this, chk.e, 0, p, {}); this.applyCardStatus(chk.e, f);
     }
     if (f.freezeRooted) for (const e of this.enemies) if (e.alive && e.status.root > 0 && this.isVisible(e.x, e.y)) this.addStatus(e, 'frozen', 1);
-    if (f.trap) { this.traps.set(target[1] * this.level.W + target[0], { ...f.trap }); if (this.traps.size > 4) this.traps.delete(this.traps.keys().next().value); this.events.push({ type: 'trap', x: target[0], y: target[1] }); if (p.status.trapPow) this.addBlock(p, 3); }
+    if (f.trap) { this.traps.set(target[1] * this.level.W + target[0], { ...f.trap }); if (this.traps.size > (this.hasRelic('r_wire') ? 6 : 4)) this.traps.delete(this.traps.keys().next().value); this.events.push({ type: 'trap', x: target[0], y: target[1] }); if (p.status.trapPow) this.addBlock(p, 3); }
     if (f.detonate) { const all = [...this.traps.keys()]; if (!all.length) this.say('터뜨릴 덫이 없다', 'warn'); for (const i of all) this.triggerTrap(i % this.level.W, Math.floor(i / this.level.W), true); }
-    if (f.sanctify) { const [cx, cy] = card.target === 'tile' ? target : [p.x, p.y]; const { r, t } = f.sanctify; for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) if (this.walkable(x, y)) { const i = y * this.level.W + x; this.holy[i] = Math.max(this.holy[i], t); } }
+    if (f.sanctify) { const [cx, cy] = card.target === 'tile' ? target : [p.x, p.y]; this.sanctify(cx, cy, f.sanctify.r, f.sanctify.t); }
     for (const k of POWERS) if (f[k]) p.status[k] = (p.status[k] || 0) + f[k];
     if (f.iceArmor) p.status.iceArmor = Math.max(p.status.iceArmor || 0, f.iceArmor);
     if (f.block && !f.blockDmg) this.addBlock(p, f.block);
     if (f.weakAll) for (const e of this.enemies) if (e.alive && this.isVisible(e.x, e.y)) this.addStatus(e, 'weak', f.weakAll);
-    if (f.heal) this.heal(p, f.heal);
+    if (f.heal) this.heal(p, f.heal + (this.hasRelic('p_grail') ? 2 : 0));
     if (f.str) { p.status.str = (p.status.str || 0) + f.str; }
     if (f.empower) p.status.empower = (p.status.empower || 0) + f.empower;
     if (f.venom) p.status.venom = (p.status.venom || 0) + f.venom;
@@ -442,29 +462,30 @@ export class Game {
     return true;
   }
 
+  sanctify(cx, cy, r, t) { t += this.hasRelic('p_censer') ? 1 : 0; for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) if (this.walkable(x, y)) { const i = y * this.level.W + x; this.holy[i] = Math.max(this.holy[i], t); } }
   applyCardStatus(e, f) {
-    if (f.poison) this.addStatus(e, 'poison', f.poison + (this.hasRelic('serpent_eye') ? 1 : 0));
-    if (f.burn) this.addStatus(e, 'burn', f.burn + (this.hasRelic('ember') ? 1 : 0));
+    if (f.poison) this.addStatus(e, 'poison', f.poison + (this.hasRelic('r_whet') ? 1 : 0));
+    if (f.burn) this.addStatus(e, 'burn', f.burn + (this.hasRelic('m_ember') ? 1 : 0));
     if (f.root) this.addStatus(e, 'root', f.root);
     if (f.weak) this.addStatus(e, 'weak', f.weak);
     if (f.vuln) this.addStatus(e, 'vuln', f.vuln);
     if (f.stun) this.addStatus(e, 'stun', f.stun);
     if (f.mark) { e.status.mark = Math.max(e.status.mark || 0, f.mark); this.events.push({ type: 'status', x: e.x, y: e.y, k: 'mark', n: f.mark }); }
-    if (f.freeze) { const n = e.def.family === 'boss' ? 1 : f.freeze; e.status.frozen = Math.max(e.status.frozen || 0, n); this.events.push({ type: 'status', x: e.x, y: e.y, k: 'frozen', n }); }
+    if (f.freeze) { const n = e.def.family === 'boss' ? 1 : f.freeze + (this.hasRelic('m_frost') ? 1 : 0); e.status.frozen = Math.max(e.status.frozen || 0, n); this.events.push({ type: 'status', x: e.x, y: e.y, k: 'frozen', n }); }
     if (f.burnX2 && e.status.burn > 0) { e.status.burn *= 2; this.say(`화상이 번졌다 (${e.status.burn})`, 'good'); }
     if (f.knock) this.knockback(e, f.knock, [this.player.x, this.player.y]);
   }
   // 덫 터뜨리기. 날아다니는 적은 밟지 않지만, 기폭하면 폭발에 휘말린다.
   triggerTrap(x, y, detonated = false) {
     const i = y * this.level.W + x; const t = this.traps.get(i); if (!t) return; this.traps.delete(i);
-    const r = detonated ? Math.max(1, t.aoe || 0) : (t.aoe || 0); const bonus = this.player.status.trapPow || 0;
+    const r = detonated ? Math.max(1, t.aoe || 0) : (t.aoe || 0); const bonus = (this.player.status.trapPow || 0) + (this.hasRelic('r_wire') ? 3 : 0);
     const hit = this.enemies.filter(e => e.alive && e.ai.state !== 'disguised' && e.ai.state !== 'bones' && cheb(x, y, e.x, e.y) <= r && (detonated || !e.def.flying || cheb(x, y, e.x, e.y) > 0));
     this.events.push({ type: 'area', x, y, r, kind: t.poison ? 'poison' : 'slash' });
     if (hit.length) this.say(detonated ? '덫을 터뜨렸다!' : '덫이 걸렸다!', 'good');
     for (const e of hit) {
       if (t.dmg) this.damage(e, t.dmg + bonus, this.player, { trap: true });
       if (e.alive && t.root) this.addStatus(e, 'root', t.root);
-      if (e.alive && t.poison) this.addStatus(e, 'poison', t.poison + (this.hasRelic('serpent_eye') ? 1 : 0));
+      if (e.alive && t.poison) this.addStatus(e, 'poison', t.poison + (this.hasRelic('r_whet') ? 1 : 0));
     }
   }
   isBehind(e) { const p = this.player; const fx = e.facing || 1; return Math.sign(p.x - e.x) === -fx || e.ai.state !== 'hunt'; }
@@ -483,8 +504,8 @@ export class Game {
       const nx = e.x + dx, ny = e.y + dy;
       if (!this.walkable(nx, ny) || this.entAt(nx, ny)) {
         const left = n - k; const other = this.entAt(nx, ny);
-        const m = this.player.status.slamPow ? 2 : 1;
-        this.damage(e, 3 * left * m, this.player, { knock: true }); this.say(`벽에 부딪쳤다! (${3 * left * m})`, 'good');
+        const m = this.player.status.slamPow ? 2 : 1; const sd = 3 * left * m + (this.hasRelic('w_anvil') ? 4 : 0);
+        this.damage(e, sd, this.player, { knock: true }); this.say(`벽에 부딪쳤다! (${sd})`, 'good');
         if (other && other !== this.player) this.damage(other, 2 * left * m, this.player, { knock: true });
         this.events.push({ type: 'shake', x: e.x, y: e.y });
         return;
@@ -515,13 +536,15 @@ export class Game {
   // ───────── 피해 ─────────
   addBlock(ent, n) { ent.block += n; this.events.push({ type: 'block', x: ent.x, y: ent.y, n }); }
   heal(ent, n) {
+    if (ent === this.player && n > 0) n = Math.max(1, Math.round(n * (1 - this.erosion)));
     const before = ent.hp; ent.hp = Math.min(ent.maxHp, ent.hp + n); const got = ent.hp - before;
     if (got > 0) this.events.push({ type: 'heal', x: ent.x, y: ent.y, n: got });
     // 성기사: 전투 중 회복한 만큼 신앙. 넘치는 빛이 있으면 넘친 회복은 방어막, 신앙은 2배
     if (ent === this.player && this.combat?.active && this.run.cls === 'paladin') {
-      const s = ent.status; s.faith = (s.faith || 0) + (s.overflow ? 2 * n : got);
+      const s = ent.status; s.faith = (s.faith || 0) + (s.overflow ? 2 * n : got) + (this.hasRelic('p_rosary') ? 3 : 0);
       if (s.overflow && n > got) this.addBlock(ent, n - got);
     }
+    return got;
   }
   loseHp(ent, n) { ent.hp -= n; this.events.push({ type: 'dmg', x: ent.x, y: ent.y, n, ent }); if (ent.hp <= 0) this.onZero(ent, null, {}); }
   addStatus(ent, k, n) { ent.status[k] = (ent.status[k] || 0) + n; this.events.push({ type: 'status', x: ent.x, y: ent.y, k, n }); }
@@ -540,7 +563,7 @@ export class Game {
       if (dmg > 0 && dst.status.scar && (dst.status.scarN || 0) < 4) { dst.status.scarN = (dst.status.scarN || 0) + 1; dst.status.str = (dst.status.str || 0) + dst.status.scar; this.events.push({ type: 'status', x: dst.x, y: dst.y, k: 'str', n: dst.status.scar }); }
       if (dst.status.iceArmor > 0 && src.alive) this.addStatus(src, 'root', 2);
       if (dst.status.thorns?.t > 0 && src.alive) { this.damage(src, dst.status.thorns.v + (dst.status.retri || 0), dst, { thorns: true }); }
-      if (this.hasRelic('thorn_ring')) this.damage(src, 2, dst, { thorns: true });
+      if (this.hasRelic('p_spiked') && src.alive) this.damage(src, 3, dst, { thorns: true });
     }
     if (dst.hp <= 0) this.onZero(dst, src, opts);
     return dmg;
@@ -552,14 +575,14 @@ export class Game {
   kill(e, src, opts = {}) {
     if (onEnemyDeath(this, e, opts) === 'revive') return;
     e.alive = false; e.hp = 0; this.run.kills++;
-    if (e.status.mark > 0) { this.combat.charge = Math.min(this.chargeCap + 2, this.combat.charge + 1); this.drawCard(true); this.say('표식 처치 — 기세 +1, 카드 1장', 'good'); }
+    if (e.status.mark > 0) { this.combat.charge = Math.min(this.chargeCap + 2, this.combat.charge + 1); this.drawCard(true); this.say('표식 처치 — 기세 +1, 카드 1장', 'good'); if (this.hasRelic('r_crow')) this.heal(this.player, 3); }
     if (this.player.status.plague && e.status.poison > 0) { for (const o of this.enemies) if (o.alive && o !== e && cheb(o.x, o.y, e.x, e.y) <= 2) this.addStatus(o, 'poison', e.status.poison); this.say('독이 옮아갔다', 'good'); }
     this.events.push({ type: 'death', ent: e });
     const g = Math.round((e.def.gold * (e.respawned || e.ai.summoned ? 0.4 : 1) + (e.stolen || 0)) * (this.hasRelic('gold_tooth') ? 1.5 : 1));
     if (!e.ai.summoned) { const xp = this.xpFor(e); if (xp > 0) { this.gainXp(xp); this.events.push({ type: 'xp', x: e.x, y: e.y, n: xp }); } }
     if (g > 0) this.items.push({ kind: 'gold', x: e.x, y: e.y, amount: g });
     if (this.rng.chance(e.def.family === 'common' ? 0.06 : 0.09)) this.items.push({ kind: 'potion', x: e.x, y: e.y });
-    if (this.hasRelic('blood_vial')) this.heal(this.player, 2);
+
     this.say(`${j(e.def.name, '을를')} 쓰러뜨렸다`, 'good');
     if (e.rare) { this.run.rareKills++; this.pendingReward = this.makeCardReward('rare', `희귀 몹 ${e.def.name} 처치!`, this.rollCards(3, 'rare'), { relic: this.rollRelic() }); }
     if (e.boss) {
@@ -582,9 +605,12 @@ export class Game {
     }
     return out;
   }
-  rollRelic() { const owned = new Set(this.run.relics); const pool = Object.values(RELICS).filter(r => !owned.has(r.id)); return pool.length ? this.rng.pick(pool).id : null; }
-  rollRelics(n) { const owned = new Set(this.run.relics); const pool = this.rng.shuffle(Object.values(RELICS).filter(r => !owned.has(r.id))); return pool.slice(0, n).map(r => r.id); }
-  gainRelic(relic) { if (!relic || this.hasRelic(relic)) return; this.run.relics.push(relic); if (relic === 'iron_heart') { this.player.maxHp += 12; this.player.hp += 12; } }
+  // 유물 뽑기: 시작 유물과 다른 직업 유물은 빼고, 내 직업 유물은 2배로 나온다
+  relicPool() { const owned = new Set(this.run.relics); return Object.values(RELICS).filter(r => !owned.has(r.id) && !r.start && (!r.cls || r.cls === this.run.cls)); }
+  rollRelic() { const pool = this.relicPool(); return pool.length ? this.rng.weighted(pool.map(r => [r, r.cls ? 2 : 1])).id : null; }
+  rollRelics(n) { const pool = this.relicPool(); const out = []; while (out.length < n && pool.length) { const r = this.rng.weighted(pool.map(r => [r, r.cls ? 2 : 1])); out.push(r.id); pool.splice(pool.indexOf(r), 1); } return out; }
+  gainRelic(relic) { if (!relic || this.hasRelic(relic)) return; this.run.relics.push(relic); if (relic === 'iron_heart') { this.player.maxHp += 12; this.player.hp += 12; } if (relic === 'potion_belt') this.run.potions++; }
+  removePrice() { return 50 + 25 * this.run.removals; }
 
   // 보상 고르기 (UI에서 호출)
   resolveReward(choice) {
@@ -593,13 +619,21 @@ export class Game {
       if (choice?.removeInstead && R.canRemove) { if (this.removeCardFromDeck(choice.removeInstead)) this.say(`${j(CARDS[choice.removeInstead].name, '을를')} 덱에서 지웠다`, 'good'); }
       else if (choice?.card) { this.addCardToDeck(choice.card); this.say(`${j(CARDS[choice.card].name, '을를')} 덱에 넣었다 (버린 더미로 — 다음 순환 때 손에 들어온다)`, 'good'); }
       else if (R.skipGold) { this.run.gold += R.skipGold; this.say(`건너뛰고 금화 ${R.skipGold}`, 'gold'); }
-      const relic = choice?.relic || R.relic; if (relic && !this.hasRelic(relic)) { this.run.relics.push(relic); this.say(`유물: ${RELICS[relic].name} — ${RELICS[relic].text}`, 'gold'); if (relic === 'iron_heart') { this.player.maxHp += 12; this.player.hp += 12; } }
+      const relic = choice?.relic || R.relic; if (relic && !this.hasRelic(relic)) { this.gainRelic(relic); this.say(`유물: ${RELICS[relic].name} — ${RELICS[relic].text}`, 'gold'); }
       if (R.kind === 'rare') this.run.gold += 40;
     } else if (R.kind === 'shrine') {
-      if (choice?.pray) { this.heal(this.player, Math.round(this.player.maxHp * 0.35)); this.say('제단의 빛이 상처를 메웠다', 'good'); }
-      else if (choice?.buy && this.run.gold >= 60 && R.relics?.includes(choice.buy)) { this.run.gold -= 60; this.gainRelic(choice.buy); this.say(`금화 60을 바쳐 유물을 얻었다: ${RELICS[choice.buy].name} — ${RELICS[choice.buy].text}`, 'gold'); }
+      const it = R.item;
+      if (choice?.pay && !it.paid) { if (this.run.gold < 60) { this.say('금화가 모자라다 (60 필요)', 'warn'); return; } this.run.gold -= 60; it.paid = true; this.events.push({ type: 'pose', clip: 'buy' }); it.relics = this.rollRelics(3); R.relics = it.relics; this.say('금화 60을 바쳤다 — 유물 셋이 떠올랐다', 'gold'); return; }
+      if (choice?.pray && !it.paid) { this.events.push({ type: 'pose', clip: 'pray' }); this.heal(this.player, Math.round(this.player.maxHp * 0.35)); this.say('제단의 빛이 상처를 메웠다', 'good'); }
+      else if (choice?.buy && it.paid && R.relics?.includes(choice.buy)) { this.gainRelic(choice.buy); this.say(`유물을 얻었다: ${RELICS[choice.buy].name} — ${RELICS[choice.buy].text}`, 'gold'); }
       else { this.pendingReward = null; return; }
-      R.item.used = true;
+      it.used = true;
+    } else if (R.kind === 'shop') {
+      const st = R.item.stock;
+      if (choice?.buyCard) { const s = st.cards.find(x => x.id === choice.buyCard && !x.sold); if (!s) return; if (this.run.gold < s.price) { this.say(`금화가 모자라다 (${s.price} 필요)`, 'warn'); return; } this.run.gold -= s.price; s.sold = true; this.events.push({ type: 'pose', clip: 'buy' }); this.addCardToDeck(s.id); this.say(`${j(CARDS[s.id].name, '을를')} 샀다 (금화 ${s.price})`, 'gold'); return; }
+      if (choice?.buyPotion) { if (!st.potion) return; if (this.run.gold < 30) { this.say('금화가 모자라다 (30 필요)', 'warn'); return; } this.run.gold -= 30; st.potion = false; this.run.potions++; this.say('물약을 샀다 (금화 30)', 'gold'); return; }
+      if (choice?.remove) { const price = this.removePrice(); if (this.run.gold < price) { this.say(`금화가 모자라다 (${price} 필요)`, 'warn'); return; } if (this.run.deck.length <= 5) { this.say('덱이 너무 얇다 (5장 이하)', 'warn'); return; } if (this.removeCardFromDeck(choice.remove)) { this.run.gold -= price; this.run.removals++; this.say(`${j(CARDS[choice.remove].name, '을를')} 덱에서 지웠다 (금화 ${price})`, 'good'); } return; }
+      this.pendingReward = null; return;
     }
     this.pendingReward = null;
   }
@@ -632,7 +666,7 @@ export class Game {
     else if (c.active) {
       c.calm = hostile ? 0 : c.calm + 1;
       if (c.calm >= CFG.COMBAT_CALM_TURNS) this.endCombat();
-    } else if (this.run.turns % CFG.REGEN_EVERY === 0) this.heal(p, 1);
+    } else if (this.run.turns % CFG.REGEN_EVERY === 0 && this.run.regenLeft > 0 && p.hp < p.maxHp) { this.heal(p, 1); this.run.regenLeft--; }
     this.respawnTick();
     // 다음 행동 예고
     for (const e of this.enemies) if (e.alive) planIntent(this, e);
@@ -717,7 +751,7 @@ export class Game {
       const i = y * L.W + x; if (!this.seen[i] || d[i] === Infinity || d[i] >= bd) continue;
       // 이웃에 안 본 칸이 있는 본 칸 = 탐험 경계
       if (!(x === p.x && y === p.y) && DIRS8.some(([dx, dy]) => !this.seen[(y + dy) * L.W + x + dx] && PASSABLE.has(this.tile(x + dx, y + dy)))) { bd = d[i]; best = [x, y]; }
-      const it = this.itemAt(x, y); if (it && !(x === p.x && y === p.y) && it.kind !== 'chest' && it.kind !== 'shrine' && d[i] < bd) { bd = d[i]; best = [x, y]; }
+      const it = this.itemAt(x, y); if (it && !(x === p.x && y === p.y) && !STRUCT.has(it.kind) && d[i] < bd) { bd = d[i]; best = [x, y]; }
     }
     return best;
   }

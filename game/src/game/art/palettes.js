@@ -2,11 +2,11 @@ import { ramp } from '../../engine/pixel.js';
 
 // 계층별 색. 각 값은 6단계 램프로 펼쳐 쓴다.
 const RAW = {
-  sewer:  { floor: 0x5f6e66, floor2: 0x55664f, mortar: 0x262d2e, wall: 0x56625f, wallTop: 0x2b3233, water: 0x2c7c84, grass: 0x4d8a3c, moss: 0x6a9a3c, accent: 0x8fbf6a, light: [255, 196, 120], ambient: 0.30, fog: [14, 20, 22] },
-  camp:   { floor: 0x7d6046, floor2: 0x6b6a4a, mortar: 0x33241a, wall: 0x7a5636, wallTop: 0x35261c, water: 0x3d6c76, grass: 0x8a8e3c, moss: 0x9a7b3a, accent: 0xb33a2e, light: [255, 180, 100], ambient: 0.34, fog: [24, 16, 12] },
-  crypt:  { floor: 0x5c6280, floor2: 0x505670, mortar: 0x1f2033, wall: 0x4e5270, wallTop: 0x22233a, water: 0x39528a, grass: 0x5b6a52, moss: 0x6c7a8a, accent: 0xb89cff, light: [196, 170, 255], ambient: 0.26, fog: [12, 12, 26] },
-  cursed: { floor: 0x4e3a4c, floor2: 0x5a3442, mortar: 0x1c1020, wall: 0x46304a, wallTop: 0x1e1224, water: 0x6a2c52, grass: 0x4a3a52, moss: 0x7a3a6a, accent: 0xe0508a, light: [255, 110, 160], ambient: 0.24, fog: [22, 8, 20] },
-  vault:  { floor: 0xc4ad86, floor2: 0xb89a6e, mortar: 0x5a4430, wall: 0x9a7a4e, wallTop: 0x4a3622, water: 0xd9a93a, grass: 0xa08a4a, moss: 0xe6c25a, accent: 0xffd86a, light: [255, 224, 150], ambient: 0.38, fog: [26, 20, 10] },
+  sewer:  { floor: 0x6c8c86, floor2: 0x7a9482, mortar: 0x262d2e, wall: 0x56625f, wallTop: 0x2b3233, water: 0x2c7c84, grass: 0x4d8a3c, moss: 0x6a9a3c, accent: 0x8fbf6a, light: [255, 196, 120], ambient: 0.36, fog: [14, 20, 22] },
+  camp:   { floor: 0xa27c56, floor2: 0x957452, mortar: 0x33241a, wall: 0x7a5636, wallTop: 0x35261c, water: 0x3d6c76, grass: 0x8a8e3c, moss: 0x9a7b3a, accent: 0xb33a2e, light: [255, 180, 100], ambient: 0.40, fog: [24, 16, 12] },
+  crypt:  { floor: 0x7076a2, floor2: 0x646a98, mortar: 0x1f2033, wall: 0x4e5270, wallTop: 0x22233a, water: 0x39528a, grass: 0x5b6a52, moss: 0x6c7a8a, accent: 0xb89cff, light: [196, 170, 255], ambient: 0.32, fog: [12, 12, 26] },
+  cursed: { floor: 0x704c6c, floor2: 0x7c4c5e, mortar: 0x1c1020, wall: 0x46304a, wallTop: 0x1e1224, water: 0x6a2c52, grass: 0x4a3a52, moss: 0x7a3a6a, accent: 0xe0508a, light: [255, 110, 160], ambient: 0.30, fog: [22, 8, 20] },
+  vault:  { floor: 0xd8c08c, floor2: 0xccb07c, mortar: 0x5a4430, wall: 0x9a7a4e, wallTop: 0x4a3622, water: 0xd9a93a, grass: 0xa08a4a, moss: 0xe6c25a, accent: 0xffd86a, light: [255, 224, 150], ambient: 0.38, fog: [26, 20, 10] },
 };
 
 const cache = {};

@@ -122,10 +122,10 @@ function tryBuild(r, tier, floorInTier, isBoss, opts) {
   }
   // 가지 방: 보물, 제단, 희귀 몹 굴, 그냥 막다른 방
   // 제단(유물방)은 보스층에만 꼭 있고, 다른 층은 35% 확률 → 계층마다 1~2개
-  const branchTypes = isBoss ? ['shrine'] : ['treasure', ...(r.chance(0.35) ? ['shrine'] : []), ...(r.chance(0.5) ? ['normal'] : []), ...(r.chance(0.35) ? ['treasure'] : [])];
+  const branchTypes = isBoss ? ['shrine'] : ['treasure', ...(r.chance(0.15) ? ['shrine'] : []), ...(r.chance(0.45) ? ['shop'] : []), ...(r.chance(0.5) ? ['normal'] : []), ...(r.chance(0.35) ? ['treasure'] : [])];
   for (const bt of branchTypes) {
     const host = r.pick(loop.filter(x => x !== exit && x !== entrance));
-    const br = makeRoom(r, bt, bt === 'treasure' ? { w: r.int(4, 6), h: r.int(4, 5), shape: r.pick(['rect', 'octagon', 'ellipse']) } : bt === 'shrine' ? { w: r.int(5, 7), h: r.int(5, 7), shape: r.pick(['octagon', 'cross', 'ellipse', 'diamond']) } : {});
+    const br = makeRoom(r, bt, bt === 'treasure' ? { w: r.int(4, 6), h: r.int(4, 5), shape: r.pick(['rect', 'octagon', 'ellipse']) } : (bt === 'shrine' || bt === 'shop') ? { w: r.int(5, 7), h: r.int(5, 7), shape: r.pick(['octagon', 'cross', 'ellipse', 'diamond']) } : {});
     const ang = host.ang + r.float() * 0.6 - 0.3; br.x = Math.round(host.x + host.w / 2 + Math.cos(ang) * 10 - br.w / 2); br.y = Math.round(host.y + host.h / 2 + Math.sin(ang) * 8 - br.h / 2); br.ang = ang;
     rooms.push(br); edges.push([host, br]);
   }
@@ -224,14 +224,15 @@ function paint(lvl, r) {
     if (rm.type === 'entrance') { tiles[I(c[0], c[1])] = T.ENTRANCE; continue; }
     if (rm.type === 'exit') { tiles[I(c[0], c[1])] = T.EXIT; }
     if (rm.type === 'boss') { rm.exitCell = c; }
-    if (rm.type === 'shrine') { for (const [x, y] of cells) tiles[I(x, y)] = T.CARPET; rm.shrine = c; continue; }
+    if (rm.type === 'shrine' || rm.type === 'shop') { for (const [x, y] of cells) tiles[I(x, y)] = T.CARPET; rm.shrine = c; continue; }
     if (rm.type === 'treasure') { rm.chest = c; continue; }
     // 기둥 홀의 기둥
     for (const [px, py] of rm.pillars) { const x = rm.x + px, y = rm.y + py; if (!nearDoor(x, y)) tiles[I(x, y)] = T.PILLAR; }
     // 물웅덩이·풀숲: 노이즈 덩어리로
     const seed = r.int(0, 1e6);
     if (r.chance(tier.water)) { const ox = r.float() * 50, oy = r.float() * 50; for (const [x, y] of cells) if (tiles[I(x, y)] === T.FLOOR && noise(x * 0.35 + ox, y * 0.35 + oy, seed) > 0.56) tiles[I(x, y)] = T.WATER; }
-    if (r.chance(tier.grass)) { const ox = r.float() * 50, oy = r.float() * 50; for (const [x, y] of cells) if (tiles[I(x, y)] === T.FLOOR && noise(x * 0.4 + ox, y * 0.4 + oy, seed + 7) > 0.55) tiles[I(x, y)] = T.GRASS; }
+    // 수풀은 없앴다 (2026-12-30): 시야를 가리는 칸 없이 그냥 걸어 다니는 바닥만 남긴다
+    if (false && r.chance(tier.grass)) { const ox = r.float() * 50, oy = r.float() * 50; for (const [x, y] of cells) if (tiles[I(x, y)] === T.FLOOR && noise(x * 0.4 + ox, y * 0.4 + oy, seed + 7) > 0.55) tiles[I(x, y)] = T.GRASS; }
     // 장식(지나갈 수 있음): 1 뼈, 2 잔해, 3 촛대/수정, 4 금화 더미, 5 이끼
     for (const [x, y] of cells) if (tiles[I(x, y)] === T.FLOOR && r.chance(0.07)) deco[I(x, y)] = r.int(1, 5);
   }

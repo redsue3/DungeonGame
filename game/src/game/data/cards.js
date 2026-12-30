@@ -35,11 +35,11 @@ export const ARCHES = {
 };
 
 export const CARDS = {
-  // ═════ 전사 가론 ═════
+  // ═════ 전사 가레나 ═════
   // 시작: 일격 4 · 방어 4 · 돌진 베기 1
   w_strike:   { name: '일격', cost: 1, type: 'atk', rarity: 'start', cls: 'warrior', target: 'enemy', range: 1, fx: { dmg: 7 } },
   w_defend:   { name: '방어', cost: 1, type: 'def', rarity: 'start', cls: 'warrior', target: 'self', fx: { block: 7 } },
-  w_charge:   { name: '돌진 베기', cost: 1, type: 'atk', rarity: 'start', cls: 'warrior', target: 'enemy', range: 4, fx: { dash: 4, dmg: 5, momDmg: 2 } },
+  w_charge:   { name: '돌진 베기', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'warrior', arch: 'charge', target: 'enemy', range: 4, fx: { dash: 4, dmg: 5, momDmg: 2 } },
   // 돌격: 반동
   w_rush:     { name: '들이받기', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'warrior', arch: 'charge', target: 'enemy', range: 1, fx: { dmg: 5, momDmg: 3, knock: 2 } },
   w_stride:   { name: '질풍 걸음', cost: 0, type: 'skill', rarity: 'uncommon', cls: 'warrior', arch: 'charge', target: 'tile', range: 3, fx: { blink: 3, mom: 2 } },
@@ -65,7 +65,7 @@ export const CARDS = {
   // 시작: 단도 4 · 구르기 4 · 그림자 밟기 1
   r_dagger:   { name: '단도', cost: 1, type: 'atk', rarity: 'start', cls: 'rogue', target: 'enemy', range: 1, fx: { dmg: 6 } },
   r_roll:     { name: '구르기', cost: 1, type: 'def', rarity: 'start', cls: 'rogue', target: 'self', fx: { block: 5, retreat: 1 } },
-  r_shadow:   { name: '그림자 밟기', cost: 1, type: 'skill', rarity: 'start', cls: 'rogue', target: 'tile', range: 4, fx: { blink: 4, empower: 5 } },
+  r_shadow:   { name: '그림자 밟기', cost: 1, type: 'skill', rarity: 'uncommon', cls: 'rogue', arch: 'assassin', target: 'tile', range: 4, fx: { blink: 4, empower: 5 } },
   // 암살: 표식
   r_mark:     { name: '표적', cost: 0, type: 'skill', rarity: 'uncommon', cls: 'rogue', arch: 'assassin', target: 'enemy', range: 6, fx: { mark: 4, draw: 1 } },
   r_backstab: { name: '배후 찌르기', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'rogue', arch: 'assassin', target: 'enemy', range: 1, fx: { dmg: 8, backstab: 10 } },
@@ -93,7 +93,7 @@ export const CARDS = {
   // 시작: 마력 화살 4 · 마력 방벽 4 · 서리 화살 1
   m_bolt:     { name: '마력 화살', cost: 1, type: 'atk', rarity: 'start', cls: 'mage', target: 'enemy', range: 6, fx: { dmg: 7 } },
   m_ward:     { name: '마력 방벽', cost: 1, type: 'def', rarity: 'start', cls: 'mage', target: 'self', fx: { block: 7 } },
-  m_frost:    { name: '서리 화살', cost: 1, type: 'atk', rarity: 'start', cls: 'mage', target: 'enemy', range: 6, fx: { dmg: 4, root: 2 } },
+  m_frost:    { name: '서리 화살', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'mage', arch: 'frost', target: 'enemy', range: 6, fx: { dmg: 4, root: 2 } },
   // 화염: 화상
   m_fireball: { name: '화염구', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'mage', arch: 'fire', target: 'enemy', range: 7, fx: { dmg: 5, burn: 3 } },
   m_ignite:   { name: '점화', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'mage', arch: 'fire', target: 'enemy', range: 7, fx: { burnX2: 1, dmg: 2 } },
@@ -121,7 +121,7 @@ export const CARDS = {
   // 시작: 성스러운 일격 4 · 방패 들기 4 · 축성 1
   p_holy:     { name: '성스러운 일격', cost: 1, type: 'atk', rarity: 'start', cls: 'paladin', target: 'enemy', range: 1, fx: { dmg: 6, holy: 1 } },
   p_shield:   { name: '방패 들기', cost: 1, type: 'def', rarity: 'start', cls: 'paladin', target: 'self', fx: { block: 7 } },
-  p_consecrate:{ name: '축성', cost: 1, type: 'atk', rarity: 'start', cls: 'paladin', target: 'self', fx: { aoe: 1, dmg: 4, holy: 1, sanctify: { r: 1, t: 3 } } },
+  p_consecrate:{ name: '축성', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'paladin', arch: 'sanct', target: 'self', fx: { aoe: 1, dmg: 4, holy: 1, sanctify: { r: 1, t: 3 } } },
   // 성역: 바닥
   p_sanctum:  { name: '성역 확장', cost: 2, type: 'def', rarity: 'uncommon', cls: 'paladin', arch: 'sanct', target: 'self', fx: { sanctify: { r: 2, t: 3 }, block: 4 } },
   p_pillar:   { name: '빛기둥', cost: 1, type: 'atk', rarity: 'uncommon', cls: 'paladin', arch: 'sanct', target: 'tile', range: 5, fx: { aoe: 1, dmg: 4, holy: 1, sanctify: { r: 1, t: 2 } } },

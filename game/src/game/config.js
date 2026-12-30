@@ -29,7 +29,9 @@ export const CFG = {
 
   // ── 몸 ──
   FIST_DMG: [2, 4],     // 카드 없이 부딪쳐 때리기 (몬스터보다 약하다)
-  REGEN_EVERY: 3,       // 전투 밖에서 몇 턴마다 체력 1 회복
+  REGEN_EVERY: 3,       // 전투 밖에서 몇 턴마다 체력 1 회복 (전투가 끝날 때 채운 몫만큼만)
+  REGEN_POOL: 0.25,     // 전투가 끝나면 최대 체력의 이만큼까지 자연 회복할 몫이 생긴다
+  EROSION_PER_DEPTH: 0.035, // 침식: 깊이 1당 모든 회복 -3.5% (최대 50%)
   SIGHT: 8,
   CHASE_TURNS: 20,      // 적이 나를 놓친 뒤에도 따라오는 턴 수
   BLOCK_DECAY: 0.5,     // 매 턴 끝 방어막이 이 비율만큼 남는다
@@ -39,4 +41,7 @@ export const CFG = {
   AMBUSH_FIRST_MOVE: true, // 적이 먼저 발견하면 적이 먼저 움직인다
   RARE_CHANCE: 0.4,     // 보스층이 아닌 층에 희귀 몹이 나올 확률
   RARE_AURA_RADIUS: 4,  // 희귀 몹 주변 일반 몹 강화 범위
+  // 침식으로 회복이 줄어든 만큼 전체 난이도를 조금 낮춘다
+  ENEMY_HP_MULT: 0.92,
+  ENEMY_DMG_MULT: 0.9,
 };

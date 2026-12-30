@@ -5,6 +5,8 @@ import { cardText } from './data/cards.js';
 import { WorldView } from './view.js';
 import { IconArt } from './art/props.js';
 import { creatureFrames } from './art/creatures.js';
+import { sdLegacy } from './art/sd.js';
+const heroArt = (k) => (CLASSES[k] ? sdLegacy(k) : creatureFrames(k));
 import { cheb, DIRS8 } from '../engine/path.js';
 import { Sfx } from '../engine/audio.js';
 import { j } from './josa.js';
@@ -32,7 +34,7 @@ export class App {
     canvas.addEventListener('mousemove', (e) => { this.mouse = [e.offsetX, e.offsetY]; });
     canvas.addEventListener('mousedown', (e) => this.onClick(e));
     canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); this.cancel(); });
-    canvas.addEventListener('wheel', (e) => { if (this.mode === 'play' && this.view) { this.view.zoom = Math.max(1, Math.min(3, this.view.zoom + (e.deltaY < 0 ? 1 : -1))); } }, { passive: true });
+    canvas.addEventListener('wheel', (e) => { if (this.mode === 'play' && this.view) { this.view.zoom = Math.max(1, Math.min(3, this.view.zoom + (e.deltaY < 0 ? 0.5 : -0.5))); } }, { passive: true });
     const q = new URLSearchParams(location.search); if (q.get('seed')) this.seedText = q.get('seed'); if (q.get('cls') && CLASSES[q.get('cls')]) this.start(q.get('cls'));
     this.last = performance.now(); requestAnimationFrame((t) => this.frame(t));
   }
@@ -42,8 +44,8 @@ export class App {
 
   start(cls) {
     const seed = Number(this.seedText) || Math.floor(Math.random() * 1e6);
-    const q = new URLSearchParams(location.search); this.game = new Game({ cls, seed, startTier: +q.get('tier') || 1, startFloor: +q.get('floor') || 1 }); this.view = new WorldView(this.game); this.view.zoom = this.H >= 1300 ? 2 : 1; this.mode = 'play'; this.sel = -1; this.auto = null;
-    this.view.consume(this.game.events, (n) => this.sfx.play(n)); this.game.events.length = 0; this.sfx.play('stairs'); this.tut.cur = null; this.tut.check(this.game);
+    const q = new URLSearchParams(location.search); this.game = new Game({ cls, seed, startTier: +q.get('tier') || 1, startFloor: +q.get('floor') || 1 }); this.view = new WorldView(this.game); this.view.zoom = this.H >= 1300 ? 2.5 : this.H >= 760 ? 1.5 : 1; this.mode = 'play'; this.sel = -1; this.auto = null;
+    this.view.consume(this.game.events, (n) => this.sfx.play(n)); this.game.events.length = 0; this.sfx.play('stairs'); this.tut.reset(); this.tut.check(this.game);
   }
 
   // ───────── 입력 ─────────
@@ -54,13 +56,13 @@ export class App {
     if (this.mode === 'help') { this.mode = 'play'; return; }
     if (this.mode === 'deck' || this.mode === 'map') { if (['Escape', 'Tab', 'm', 'M', 'ㅡ'].includes(e.key) || e.key === 'Tab') { e.preventDefault(); this.mode = 'play'; } return; }
     if (this.mode !== 'play') return;
-    const g = this.game; if (g.pendingReward) { if (e.key === 'Escape') this._removePick = false; return; }
+    const g = this.game; if (g.pendingReward) { if (e.key === 'Escape') { this._removePick = false; this._shopRemove = false; } return; }
     if (e.key === 'Tab') { e.preventDefault(); this.mode = 'deck'; return; }
     if (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') { this.mode = 'map'; return; }
     if (e.key === 'h' || e.key === 'H' || e.key === '?' || e.key === 'F1' || e.key === 'ㅗ') { e.preventDefault(); this.mode = 'help'; return; }
     if (e.key === 'Escape') { this.cancel(); return; }
-    if (e.key === '+' || e.key === '=') { this.view.zoom = Math.min(3, this.view.zoom + 1); return; }
-    if (e.key === '-') { this.view.zoom = Math.max(1, this.view.zoom - 1); return; }
+    if (e.key === '+' || e.key === '=') { this.view.zoom = Math.min(3, this.view.zoom + 0.5); return; }
+    if (e.key === '-') { this.view.zoom = Math.max(1, this.view.zoom - 0.5); return; }
     this.auto = null;
     const num = parseInt(e.key, 10);
     if (num >= 1 && num <= 8 && !e.code.startsWith('Numpad')) { this.pickCard(num - 1); return; }
@@ -74,7 +76,7 @@ export class App {
     if (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ') { this.auto = { kind: 'rest' }; return; }
     if (e.key === 'z' || e.key === 'Z' || e.key === 'ㅋ') { this.doAct({ type: 'wait' }); return; }
   }
-  cancel() { this.sel = -1; this.auto = null; this._removePick = false; }
+  cancel() { this.sel = -1; this.auto = null; this._removePick = false; this._shopRemove = false; }
   isLocked(k) { return !this.unlocked.has(k); }
   checkUnlocks() { const g = this.game; if (!g) return; let changed = false; for (const [k, C] of Object.entries(CLASSES)) { if (this.unlocked.has(k) || !C.unlock) continue; if (g.run.bossesKilled.some(t => t >= C.unlock.tier - 1)) { this.unlocked.add(k); changed = true; g.say(`새 직업이 열렸다: ${C.name}`, 'title'); } } if (changed) saveUnlocks([...this.unlocked]); }
   pickCard(i) {
@@ -177,7 +179,7 @@ export class App {
     // 왼쪽 위: 초상 + 체력
     ctx.save();
     rr(ctx, 12, 12, 360, 104, 10); ctx.fillStyle = 'rgba(14,10,18,0.82)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,220,160,0.25)'; ctx.stroke();
-    const art = creatureFrames(g.run.cls); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(art.frames['idle' + (Math.floor(this.view.time / 0.24) % 4)], 10, 18, 88, 88); ctx.imageSmoothingEnabled = false;
+    const art = heroArt(g.run.cls); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(art.frames['idle' + (Math.floor(this.view.time / 0.24) % 4)], 10, 18, 88, 88); ctx.imageSmoothingEnabled = false;
     ctx.font = `bold 17px ${FONT}`; ctx.fillStyle = '#ffe6c0'; ctx.fillText(`${C.hero} · ${C.name}  Lv.${g.run.level}`, 100, 36);
     const bw = 250; ctx.fillStyle = '#2a0e10'; ctx.fillRect(100, 46, bw, 18); ctx.fillStyle = '#d94040'; ctx.fillRect(100, 46, bw * Math.max(0, p.hp / p.maxHp), 18);
     ctx.font = `bold 14px ${FONT}`; ctx.fillStyle = '#fff'; ctx.fillText(`체력 ${p.hp} / ${p.maxHp}`, 106, 60);
@@ -214,7 +216,7 @@ export class App {
     rr(ctx, x, y, w, h, 10); ctx.fillStyle = 'rgba(28,22,48,0.94)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#9a8aff'; ctx.stroke();
     ctx.fillStyle = '#c8bcff'; ctx.font = `bold 13px ${FONT}`; ctx.fillText('안내', x + 14, y + 22); ctx.font = `15px ${FONT}`; ctx.fillStyle = '#f4f0ff'; lines.forEach((l, i) => ctx.fillText(l, x + 52, y + 22 + i * 21));
     const bx = x + w - 28, by = y + 6; ctx.fillStyle = this.hit(bx, by, 22, 22) ? '#fff' : '#a89acc'; ctx.font = `bold 16px ${FONT}`; ctx.fillText('×', bx + 6, by + 16); this.buttons.push({ x: bx, y: by, w: 22, h: 22, fn: () => this.tut.dismiss() });
-    ctx.font = `11px ${FONT}`; ctx.fillStyle = '#7a70a0'; const ox = x + w - 120; ctx.fillText('안내 모두 끄기', ox, y + h - 8); this.buttons.push({ x: ox, y: y + h - 20, w: 80, h: 16, fn: () => this.tut.disable() }); ctx.restore();
+    ctx.font = `11px ${FONT}`; ctx.fillStyle = '#7a70a0'; const ox = x + w - 120; ctx.fillText('안내 모두 끄기', ox, y + h - 8); ctx.fillText('다시 보기: H', x + 52, y + h - 8); this.buttons.push({ x: ox, y: y + h - 20, w: 80, h: 16, fn: () => this.tut.disable() }); ctx.restore();
   }
   hit(x, y, w, h) { const [mx, my] = this.mouse; return mx >= x && my >= y && mx <= x + w && my <= y + h; }
   tooltip(ctx, text) {
@@ -252,21 +254,22 @@ export class App {
   }
 
   drawHand(ctx) {
-    const g = this.game, c = g.combat; const W = this.W, H = this.H; const n = c.hand.length; const gap = 10; const avail = W - 200 - 170;
-    const cw = Math.max(96, Math.min(140, Math.floor((avail - (n - 1) * gap) / Math.max(1, n)))), ch = Math.round(cw * 1.4);
-    const total = Math.max(cw, n * cw + (n - 1) * gap); const x0 = 186 + Math.max(0, (avail - total) / 2); const yBase = H - ch - 14;
-    // 기세
-    const cap = g.chargeCap; const ox = 32, oy = H - 120;
-    rr(ctx, ox - 16, oy - 64, 140, 150, 12); ctx.fillStyle = 'rgba(14,10,18,0.85)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,200,120,0.3)'; ctx.stroke();
-    ctx.textAlign = 'center'; ctx.font = `bold 15px ${FONT}`; ctx.fillStyle = '#ffd890'; ctx.fillText('기세', ox + 54, oy - 40);
-    for (let i = 0; i < Math.max(cap, c.charge); i++) { const cx = ox + 14 + (i % 3) * 40, cy = oy - 6 + Math.floor(i / 3) * 40; ctx.beginPath(); ctx.arc(cx + 8, cy, 15, 0, Math.PI * 2); ctx.fillStyle = i < c.charge ? '#ffb340' : '#3a2a20'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = i < c.charge ? '#fff0b0' : '#6a5040'; ctx.stroke(); if (i < c.charge) { ctx.beginPath(); ctx.arc(cx + 3, cy - 5, 5, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,220,0.7)'; ctx.fill(); } }
-    ctx.font = `12px ${FONT}`; ctx.fillStyle = '#c8b8a0'; ctx.fillText('턴마다 +1 (언제나)', ox + 54, oy + 74);
-    // 더미
-    ctx.font = `13px ${FONT}`; ctx.fillStyle = '#c8d0ff'; ctx.textAlign = 'left';
-    if (!c.active) { ctx.textAlign = 'center'; ctx.font = `13px ${FONT}`; ctx.fillStyle = '#b8a890'; ctx.fillText(n ? '탐험 중에도 카드를 쓸 수 있다 · 새 카드 뽑기는 전투 중에만' : '손패가 비었다 — 다음 전투가 시작되면 다시 채운다', x0 + total / 2, yBase - 22); ctx.textAlign = 'left'; }
-    if (this.tut?.seen('combat')) {
-    const pileX = Math.min(W - 160, x0 + total + 18); rr(ctx, pileX - 8, H - 140, 150, 96, 10); ctx.fillStyle = 'rgba(14,10,18,0.8)'; ctx.fill(); ctx.fillStyle = '#c8d0ff'; ctx.fillText(`뽑을 더미 ${c.draw.length}`, pileX, H - 116); ctx.fillText(`버린 더미 ${c.discard.length}`, pileX, H - 94); ctx.fillText(`소멸 ${c.exhaust.length}`, pileX, H - 72);
-    ctx.fillStyle = '#9a8a78'; ctx.font = `12px ${FONT}`; ctx.fillText(c.draw.length === 0 ? '다음 뽑기 때 다시 섞음' : '', pileX, H - 52); }
+    const g = this.game, c = g.combat; const W = this.W, H = this.H; const n = c.hand.length; const gap = 8; const avail = W - 150 - 40;
+    const cw = Math.max(90, Math.min(128, Math.floor((avail - (n - 1) * gap) / Math.max(1, n)))), ch = Math.round(cw * 1.4);
+    const total = Math.max(cw, n * cw + (n - 1) * gap); const x0 = 150 + Math.max(0, (avail - total) / 2);
+    // 손패는 평소에 아래로 반쯤 내려가 있다가 (전투 밖은 더 많이), 마우스를 올리거나 카드를 고르면 올라온다 — 화면을 덜 가린다
+    const peek = c.active ? 0.5 : 0.3; const handTop = H - Math.round(ch * peek) - 8;
+    const [mx, my] = this.mouse; const over = n > 0 && my >= (this._handUp ? H - ch - 24 : handTop - 10) && mx >= x0 - 10 && mx <= x0 + total + 10;
+    this._handUp = this.sel >= 0 || over; const yBase = this._handUp ? H - ch - 12 : handTop;
+    // 기세: 작은 구슬 한 줄
+    const cap = g.chargeCap; const nOrb = Math.max(cap, c.charge); const ox = 16, oy = H - 50; const pw = Math.max(122, 20 + nOrb * 28);
+    rr(ctx, ox - 6, oy - 26, pw, c.active ? 66 : 50, 10); ctx.fillStyle = 'rgba(14,10,18,0.72)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,200,120,0.25)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.textAlign = 'left'; ctx.font = `bold 12px ${FONT}`; ctx.fillStyle = '#ffd890'; ctx.fillText(`기세 ${c.charge}/${cap}`, ox + 2, oy - 10);
+    for (let i = 0; i < nOrb; i++) { const cx = ox + 12 + i * 28, cy = oy + 8; ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.fillStyle = i < c.charge ? '#ffb340' : '#3a2a20'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = i < c.charge ? '#fff0b0' : '#6a5040'; ctx.stroke(); if (i < c.charge) { ctx.beginPath(); ctx.arc(cx - 3, cy - 3, 3, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,220,0.8)'; ctx.fill(); } }
+    // 더미: 전투 중에만, 한 줄로 (마우스를 올리면 자세히)
+    if (c.active) { ctx.font = `11px ${FONT}`; ctx.fillStyle = '#b8c0f0'; ctx.fillText(`뽑기 ${c.draw.length} · 버림 ${c.discard.length} · 소멸 ${c.exhaust.length}`, ox + 2, oy + 32);
+      if (this.hit(ox - 6, oy - 26, pw, 66)) this.tooltip(ctx, [`뽑을 더미 ${c.draw.length}장${c.draw.length === 0 ? ' (다음 뽑기 때 버린 더미를 섞음)' : ''}`, `버린 더미 ${c.discard.length}장`, `소멸 ${c.exhaust.length}장 (이번 전투에서 사라짐)`, '기세: 턴마다 +1, 카드를 쓰면 줄어든다'].join('\n')); }
+    if (!c.active && !this.tut.seen('combat') && !this._handUp) { ctx.textAlign = 'center'; ctx.font = `13px ${FONT}`; ctx.fillStyle = '#b8a890'; ctx.fillText(n ? '탐험 중에도 카드를 쓸 수 있다 · 새 카드 뽑기는 전투 중에만' : '손패가 비었다 — 다음 전투가 시작되면 다시 채운다', x0 + total / 2, handTop - 12); ctx.textAlign = 'left'; }
     // 카드
     let hoverIdx = -1;
     for (let i = 0; i < n; i++) { const x = x0 + i * (cw + gap); if (this.hit(x, yBase - 10, cw, ch + 10)) hoverIdx = i; }
@@ -304,18 +307,41 @@ export class App {
   drawReward(ctx) {
     const g = this.game, R = g.pendingReward;
     if (R.kind === 'shrine') {
-      const rel = R.relics || []; const m = this.modal(ctx, R.title, 820, rel.length ? 330 : 170); ctx.textAlign = 'center'; ctx.font = `14px ${FONT}`; ctx.fillStyle = '#c8b8a0';
-      const can = g.run.gold >= 60;
-      ctx.fillText(`"가져가는 만큼, 내놓아라." 한 가지만 고를 수 있다. — 금화 60을 바치면 유물 셋 중 하나 (가진 금화 ${g.run.gold})`, this.W / 2, m.y + 68);
-      rel.forEach((r, i) => { const x = m.x + 40 + i * 250, y = m.y + 86; const hov = this.hit(x, y, 230, 130);
-        rr(ctx, x, y, 230, 130, 10); ctx.fillStyle = can ? (hov ? 'rgba(110,70,30,0.95)' : 'rgba(60,40,24,0.9)') : 'rgba(40,34,40,0.8)'; ctx.fill(); ctx.strokeStyle = can ? '#ffd86a' : '#6a5a50'; ctx.lineWidth = hov && can ? 2.5 : 1.5; ctx.stroke();
-        ctx.fillStyle = can ? '#ffe6a0' : '#8a7a68'; ctx.font = `bold 17px ${FONT}`; ctx.fillText(RELICS[r].name, x + 115, y + 30);
-        ctx.font = `13px ${FONT}`; ctx.fillStyle = can ? '#e8dcc8' : '#8a7a68'; wrap(ctx, RELICS[r].text, 206).forEach((l, k) => ctx.fillText(l, x + 115, y + 58 + k * 18));
-        ctx.font = `12px ${FONT}`; ctx.fillStyle = can ? '#ffd86a' : '#7a6a5a'; ctx.fillText(can ? '금화 60 — 누르면 산다' : '금화가 모자라다', x + 115, y + 118);
-        this.buttons.push({ x, y, w: 230, h: 130, fn: () => { if (can) g.resolveReward({ buy: r }); else { g.say('금화가 모자라다 (60 필요)', 'warn'); this.sfx?.play('deny'); } } }); });
-      const by = m.y + m.h - 60;
-      this.button(ctx, m.x + 160, by, 230, 40, `치유 (체력 35%)`, () => g.resolveReward({ pray: true }));
-      this.button(ctx, m.x + 430, by, 230, 40, '그냥 떠나기', () => g.resolveReward(null));
+      const rel = R.relics || []; const m = this.modal(ctx, R.title, 820, rel.length ? 330 : 200); ctx.textAlign = 'center'; ctx.font = `14px ${FONT}`; ctx.fillStyle = '#c8b8a0';
+      if (!rel.length) {
+        ctx.fillText('"가져가는 만큼, 내놓아라." 금화 60을 바치면 유물 셋이 떠오르고, 그중 하나를 가져갈 수 있다.', this.W / 2, m.y + 70);
+        ctx.fillText(`무엇이 나올지는 바치기 전엔 모른다. 대신 기도하면 상처를 메워 준다. (가진 금화 ${g.run.gold})`, this.W / 2, m.y + 94);
+        const by = m.y + m.h - 64; const can = g.run.gold >= 60;
+        this.button(ctx, m.x + 50, by, 230, 42, can ? '금화 60 바치기' : '금화 60 바치기 (모자람)', () => { if (can) g.resolveReward({ pay: true }); else { g.say('금화가 모자라다 (60 필요)', 'warn'); this.sfx?.play('deny'); } }, { primary: can });
+        this.button(ctx, m.x + 295, by, 230, 42, `기도하기 (체력 35% 회복)`, () => g.resolveReward({ pray: true }));
+        this.button(ctx, m.x + 540, by, 230, 42, '그냥 떠나기', () => g.resolveReward(null));
+        ctx.textAlign = 'left'; return;
+      }
+      ctx.fillText('제단 위로 유물 셋이 떠올랐다. 하나만 가져갈 수 있다.', this.W / 2, m.y + 68);
+      rel.forEach((r, i) => { const x = m.x + 40 + i * 250, y = m.y + 86; const hov = this.hit(x, y, 230, 150); const mine = RELICS[r].cls;
+        rr(ctx, x, y, 230, 150, 10); ctx.fillStyle = hov ? 'rgba(110,70,30,0.95)' : 'rgba(60,40,24,0.9)'; ctx.fill(); ctx.strokeStyle = mine ? '#9ad0ff' : '#ffd86a'; ctx.lineWidth = hov ? 2.5 : 1.5; ctx.stroke();
+        ctx.fillStyle = '#ffe6a0'; ctx.font = `bold 17px ${FONT}`; ctx.fillText(RELICS[r].name, x + 115, y + 30);
+        ctx.font = `13px ${FONT}`; ctx.fillStyle = '#e8dcc8'; wrap(ctx, RELICS[r].text, 206).forEach((l, k) => ctx.fillText(l, x + 115, y + 58 + k * 18));
+        ctx.font = `12px ${FONT}`; ctx.fillStyle = mine ? '#9ad0ff' : '#c8b8a0'; ctx.fillText(mine ? `${CLASSES[mine].name} 전용` : '공통', x + 115, y + 138);
+        this.buttons.push({ x, y, w: 230, h: 150, fn: () => g.resolveReward({ buy: r }) }); });
+      ctx.textAlign = 'left'; return;
+    }
+    if (R.kind === 'shop') {
+      const st = R.item.stock; const price = g.removePrice();
+      if (this._shopRemove) { const m = this.modal(ctx, `지울 카드를 고른다 — 금화 ${price} (Esc 또는 우클릭: 돌아가기)`, 900, 560); const uniq = [...new Set(g.run.deck)]; const cw = 92, chh = 128; const cols = Math.min(8, uniq.length);
+        uniq.forEach((id, i) => { const x = m.x + m.w / 2 - (cols * (cw + 8)) / 2 + (i % cols) * (cw + 8), y = m.y + 70 + Math.floor(i / cols) * (chh + 8); this.miniCard(ctx, CARDS[id], x, y, cw, chh, g.run.deck.filter(d => d === id).length); this.buttons.push({ x, y, w: cw, h: chh, fn: () => { this._shopRemove = false; g.resolveReward({ remove: id }); } }); });
+        this.button(ctx, this.W / 2 - 90, m.y + m.h - 54, 180, 38, '돌아가기', () => { this._shopRemove = false; }); return; }
+      const m = this.modal(ctx, R.title, 820, 470); ctx.textAlign = 'center'; ctx.font = `14px ${FONT}`; ctx.fillStyle = '#c8b8a0';
+      ctx.fillText(`"필요 없는 건 내가 맡아 주지. 공짜는 아니고." (가진 금화 ${g.run.gold})`, this.W / 2, m.y + 68);
+      const cw = 150, ch = 210, xs = this.W / 2 - (3 * cw + 40) / 2;
+      st.cards.forEach((s, i) => { const x = xs + i * (cw + 20), y = m.y + 86; const hov = !s.sold && this.hit(x, y, cw, ch);
+        this.drawCard(ctx, CARDS[s.id], x, y - (hov ? 8 : 0), cw, ch, { dim: s.sold || g.run.gold < s.price, selected: hov });
+        ctx.textAlign = 'center'; ctx.font = `bold 14px ${FONT}`; ctx.fillStyle = s.sold ? '#7a6a5a' : g.run.gold >= s.price ? '#ffd86a' : '#a08060'; ctx.fillText(s.sold ? '팔렸다' : `금화 ${s.price}`, x + cw / 2, y + ch + 22);
+        if (!s.sold) this.buttons.push({ x, y, w: cw, h: ch, fn: () => g.resolveReward({ buyCard: s.id }) }); });
+      const by = m.y + m.h - 64;
+      this.button(ctx, m.x + 40, by, 240, 42, `카드 지우기 (금화 ${price})`, () => { if (g.run.gold < price) { g.say(`금화가 모자라다 (${price} 필요)`, 'warn'); this.sfx?.play('deny'); } else this._shopRemove = true; }, { primary: g.run.gold >= price });
+      this.button(ctx, m.x + 295, by, 230, 42, st.potion ? '치유 물약 (금화 30)' : '물약 다 팔림', () => g.resolveReward({ buyPotion: true }));
+      this.button(ctx, m.x + 540, by, 240, 42, '떠나기', () => g.resolveReward(null));
       ctx.textAlign = 'left'; return;
     }
     if (this._removePick) { const m = this.modal(ctx, '지울 카드를 고른다 (Esc 또는 우클릭: 돌아가기)', 900, 560); const uniq = [...new Set(g.run.deck)]; const cw = 92, chh = 128; const cols = Math.min(8, uniq.length);
@@ -354,14 +380,14 @@ export class App {
     ctx.fillStyle = '#5aff7a'; ctx.fillRect(x0 + g.player.x * s - 1, y0 + g.player.y * s - 1, s + 2, s + 2);
   }
   drawHelp(ctx) {
-    const m = this.modal(ctx, '조작과 규칙 (아무 키나 누르면 닫힘)', 900, 600); ctx.font = `15px ${FONT}`; ctx.fillStyle = '#efe4d4';
+    const m = this.modal(ctx, '조작과 규칙 (아무 키나 누르면 닫힘)', 960, 680); ctx.font = `15px ${FONT}`; ctx.fillStyle = '#efe4d4';
     const lines = [
       '이동: 방향키/WASD (누르고 있으면 계속) · 대각선: 숫자패드 7·9·1·3 · 마우스 클릭: 그 칸까지 걷기',
       '1~8: 카드 고르기 → 노란 칸의 대상 클릭 (Enter = 가장 가까운 대상) · 우클릭/Esc: 취소',
       'E: 계단 오르내리기·상자 열기 · Q: 물약 · Space: 한 턴 쉬기 · X: 자동 탐험 · R: 체력 찰 때까지 쉬기',
       'Tab: 덱 · M: 지도 · 휠 또는 +/-: 확대',
       '',
-      '■ 모든 행동은 한 턴. 턴마다 기세가 1 찬다 (최대 3). 카드는 보통 기세 1~2.',
+      '■ 모든 행동은 한 턴. 턴마다 기세가 1 찬다 (최대 3). 카드는 보통 기세 1~2. 화면 안내는 판마다 한 번씩만 뜬다.',
       '■ 카드는 언제든 쓸 수 있다 — 멀리서 먼저 쏘면 기습이 된다. 손패는 전투가 끝나도 그대로 남는다.',
       '■ 새 카드 뽑기와 덱 다시 섞기는 전투 중에만. 전투가 시작되면 손패를 가득 채운다.',
       '■ 파란 방패 숫자 = 방어막. 다음 내 턴이 시작될 때까지 그만큼 피해를 먼저 막는다.',
@@ -369,11 +395,13 @@ export class App {
       '■ 적은 맵을 돌아다니고, 나를 보면 끝까지 쫓아온다. 시간이 지나면 새 적이 나타난다.',
       '■ 올라가는 계단(E)으로 위층에 돌아가 사냥할 수 있다. 레벨이 너무 높으면 경험치가 준다.',
       '■ 붉게 깜빡이는 칸 = 다음 턴 큰 공격. 머리 위 숫자 = 적의 다음 공격량.',
-      '■ 시작 덱은 공격 4 · 방어 4 · 직업 카드 1. 시작 카드는 보상에 안 나온다. 직업마다 덱 방향이 셋 (같은 방향 카드가 더 자주 나온다).',
+      '■ 시작 덱은 공격 4 · 방어 4, 그리고 직업마다 다른 시작 유물 하나. 시작 카드는 보상에 안 나온다. 같은 덱 방향 카드가 더 자주 나온다.',
       '■ 전사 반동(움직인 칸) · 도적 표식과 덫 · 마법사 빙결과 거리 · 성기사 성역과 신앙. 적 이름표 아래 칩 = 걸린 상태.',
-      '■ 단단한 적은 한 대마다 피해가 줄어든다 — 독·화상·덫·성역·벽 충돌로 뚫어라. 제단: 금화 60에 유물 셋 중 하나.',
+      '■ 단단한 적은 한 대마다 피해가 줄어든다 — 독·화상·덫·성역·벽 충돌로 뚫어라.',
+      '■ 제단: 금화 60을 바치면 유물 셋이 드러나고 하나를 가져간다. 상인: 카드 사기·지우기·물약.',
+      '■ 침식: 깊이 내려갈수록 모든 회복이 준다. 전투가 끝나면 최대 체력 25%까지만 천천히 차오른다 — 물약을 아껴라.',
     ];
-    lines.forEach((l, i) => ctx.fillText(l, m.x + 30, m.y + 80 + i * 32));
+    lines.forEach((l, i) => ctx.fillText(l, m.x + 30, m.y + 76 + i * 30));
   }
   drawOver(ctx) {
     const g = this.game; const win = g.over.win; const m = this.modal(ctx, win ? '곳간의 셈법을 깨뜨렸다!' : '곳간이 당신을 거두어 갔다', 640, 330);
@@ -393,8 +421,8 @@ export class App {
     const keys = Object.keys(CLASSES); const cw = 220, ch = 300; const x0 = W / 2 - (keys.length * (cw + 20) - 20) / 2; const y0 = H * 0.3;
     keys.forEach((k, i) => { const C = CLASSES[k]; const x = x0 + i * (cw + 20); const sel = this.titleSel === k; const hov = this.hit(x, y0, cw, ch);
       rr(ctx, x, y0 - (sel ? 10 : 0), cw, ch, 14); ctx.fillStyle = sel ? 'rgba(80,50,30,0.9)' : 'rgba(30,22,34,0.85)'; ctx.fill(); ctx.strokeStyle = sel ? '#ffd890' : hov ? '#c8a060' : 'rgba(255,255,255,0.15)'; ctx.lineWidth = sel ? 3 : 1.5; ctx.stroke();
-      if (this.isLocked(k)) { ctx.save(); ctx.globalAlpha = 0.25; ctx.drawImage(creatureFrames(k).frames.idle0, x + cw / 2 - 80, y0 + 10, 160, 160); ctx.restore(); ctx.font = `bold 20px ${FONT}`; ctx.fillStyle = '#8a7a68'; ctx.fillText(`🔒 ${C.name}`, x + cw / 2, y0 + 196); ctx.font = `13px ${FONT}`; wrap(ctx, C.unlock?.text || '', cw - 24).forEach((l, jj) => ctx.fillText(l, x + cw / 2, y0 + 226 + jj * 18)); this.buttons.push({ x, y: y0, w: cw, h: ch, fn: () => {} }); return; }
-      const art = creatureFrames(k); ctx.imageSmoothingEnabled = false; const fr = sel ? 'walk' + (Math.floor(this._tt / 0.09) % 8) : 'idle' + (Math.floor(this._tt / 0.24) % 4); ctx.drawImage(art.frames[fr], x + cw / 2 - 80, y0 + 10 - (sel ? 10 : 0), 160, 160);
+      if (this.isLocked(k)) { ctx.save(); ctx.globalAlpha = 0.25; ctx.drawImage(heroArt(k).frames.idle0, x + cw / 2 - 80, y0 + 10, 160, 160); ctx.restore(); ctx.font = `bold 20px ${FONT}`; ctx.fillStyle = '#8a7a68'; ctx.fillText(`🔒 ${C.name}`, x + cw / 2, y0 + 196); ctx.font = `13px ${FONT}`; wrap(ctx, C.unlock?.text || '', cw - 24).forEach((l, jj) => ctx.fillText(l, x + cw / 2, y0 + 226 + jj * 18)); this.buttons.push({ x, y: y0, w: cw, h: ch, fn: () => {} }); return; }
+      const art = heroArt(k); ctx.imageSmoothingEnabled = true; const fr = sel ? 'walk' + (Math.floor(this._tt / 0.09) % 8) : 'idle' + (Math.floor(this._tt / 0.24) % 4); ctx.drawImage(art.frames[fr], x + cw / 2 - 80, y0 + 10 - (sel ? 10 : 0), 160, 160);
       ctx.font = `bold 20px ${FONT}`; ctx.fillStyle = '#ffe6c0'; ctx.fillText(`${C.hero} · ${C.name}`, x + cw / 2, y0 + 196 - (sel ? 10 : 0)); ctx.font = `13px ${FONT}`; ctx.fillStyle = '#c8b8a0'; ctx.fillText(`체력 ${C.hp} · 손패 ${C.hand}장 · 덱 ${C.deck.length}장`, x + cw / 2, y0 + 220 - (sel ? 10 : 0));
       wrap(ctx, C.blurb, cw - 24).forEach((l, j) => ctx.fillText(l, x + cw / 2, y0 + 246 + j * 18 - (sel ? 10 : 0)));
       this.buttons.push({ x, y: y0, w: cw, h: ch, fn: () => { if (this.titleSel === k) this.start(k); else this.titleSel = k; } }); });
@@ -431,7 +459,7 @@ export function drawShield(ctx, x, y, s, n) {
   ctx.textAlign = 'center'; ctx.font = `bold ${Math.round(s * 0.46)}px ${FONT}`; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#0c2a5a'; ctx.lineWidth = 3; ctx.strokeText(n, x + s / 2, y + s * 0.62); ctx.fillText(n, x + s / 2, y + s * 0.62); ctx.restore();
 }
 function enemyTip(g, e) {
-  const hint = { melee: '붙어서 때린다', ranged: '거리를 두고 던진다 — 모퉁이 뒤로 숨어라', erratic: '빠르고 제멋대로 날아다닌다', splitter: '맞으면 갈라진다 — 한 번에 크게 때려라', ambusher: '풀숲·물속에 숨어 있다가 덮친다', thief: '금화를 훔쳐 달아난다 — 놓치면 사라진다',
+  const hint = { melee: '붙어서 때린다', ranged: '거리를 두고 던진다 — 모퉁이 뒤로 숨어라', erratic: '빠르고 제멋대로 날아다닌다', splitter: '맞으면 갈라진다 — 한 번에 크게 때려라', ambusher: '물속에 숨어 있다가 덮친다', thief: '금화를 훔쳐 달아난다 — 놓치면 사라진다',
     pack: '무리 지어 옆구리를 노린다. 붙어 있는 동료 수만큼 세진다 — 통로로 끌어들여라', charger: '일직선에 서면 돌진한다 — 붉은 줄에서 비켜서라', reviver: '쓰러지면 4턴 뒤 일어난다 — 뼈를 부숴라', phaser: '벽을 통과하고, 때리면 체력을 빨아들인다', webber: '거미줄로 발을 묶는다 (카드는 쓸 수 있다)',
     curser: '덱에 저주 카드를 섞는다. 붙으면 순간 이동', shield_front: '정면 피해 70% 감소 — 옆·뒤를 노려라', smasher: '느리지만 3×3을 내려찍는다 — 붉은 칸에서 벗어나라', mimic: '상자인 척한다' }[e.def.ai] || (e.boss ? '보스: 체력이 줄 때마다 패턴이 바뀐다' : '희귀 몹: 주변 몹을 강화한다 (+1 피해). 방심하면 죽는다');
   const st = { sleep: '자는 중 (기습하면 2배)', wander: '돌아다니는 중', hunt: '나를 쫓는 중', flee: '달아나는 중', bones: '뼈 무더기' }[e.ai.state] || '';
