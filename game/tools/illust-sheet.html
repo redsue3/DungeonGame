@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#1d1f26">
+<canvas id="c"></canvas>
+<script type="module">
+import { illustImg, drawIllust } from '../src/game/art/illust.js';
+const ids = ['warrior', 'goblin_scout'];
+const rows = [['idle', 0.0], ['idle', 0.75], ['walk', 0.1], ['walk', 0.3], ['atk1', 0.2], ['atk1', 0.42], ['atk1', 0.6], ['hurt_mid', 0.4], ['hurt_heavy', 0.5], ['death', 0.35], ['death', 0.8]];
+const cw = 150, ch = 190, c = document.getElementById('c'); c.width = cw * rows.length; c.height = ch * ids.length;
+const ctx = c.getContext('2d');
+ids.forEach(id => illustImg(id));
+setTimeout(() => {
+  ids.forEach((id, r) => rows.forEach(([n, u], i) => {
+    ctx.fillStyle = (i + r) % 2 ? '#262a33' : '#2c303a'; ctx.fillRect(i * cw, r * ch, cw, ch);
+    ctx.fillStyle = '#cfd3dc'; ctx.font = '12px sans-serif'; ctx.fillText(n + ' ' + u, i * cw + 6, r * ch + 14);
+    const img = illustImg(id); if (!img) return;
+    drawIllust(ctx, id, img, i * cw + cw / 2, r * ch + ch - 14, 110, { name: n, u, t: n === 'walk' ? u : u * 1.5, dir: 1, flip: false });
+  }));
+  document.title = 'done';
+}, 700);
+</script>

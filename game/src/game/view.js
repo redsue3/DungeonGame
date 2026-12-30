@@ -5,12 +5,13 @@ import { T } from './levelgen.js';
 import { TileArt } from './art/tiles.js';
 import { PropArt, IconArt } from './art/props.js';
 import { creatureFrames } from './art/creatures.js';
+import { illustImg, drawIllust, ILLUST_ON } from './art/illust.js';
 import { sdFrame, clipInfo, SD_MONSTERS } from './art/sd.js';
 import { sizeOf } from './art/creatures.js';
 import { Ground } from './art/ground.js';
 // SD 캐릭터는 칸보다 조금 크게 그린다 (픽셀이 더 많이 보이게)
 const SD_SCALE = 1.25;
-const GROUND_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('ground') !== '0';
+const GROUND_ON = !ILLUST_ON && (typeof location === 'undefined' || new URLSearchParams(location.search).get('ground') !== '0');
 import { CARDS } from './data/cards.js';
 import { palette } from './art/palettes.js';
 import { hash2 } from '../engine/rng.js';
@@ -155,12 +156,12 @@ export class WorldView {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       if (!seen(x, y)) continue; const t = L.tiles[I(x, y)]; const px = x * S, py = y * S;
       switch (t) {
-        case T.FLOOR: case T.PILLAR: ctx.drawImage(TileArt.floor(pal, x, y), px, py); if (L.deco[I(x, y)]) ctx.drawImage(PropArt.deco(pal, L.deco[I(x, y)]), px, py); break;
+        case T.FLOOR: case T.PILLAR: ctx.drawImage(TileArt.floor(pal, x, y), px, py, S + 0.75, S + 0.75); if (L.deco[I(x, y)]) ctx.drawImage(PropArt.deco(pal, L.deco[I(x, y)]), px, py); break;
         case T.WATER: { let m = 0; if (g.tile(x, y - 1) !== T.WATER) m |= 1; if (g.tile(x + 1, y) !== T.WATER) m |= 2; if (g.tile(x, y + 1) !== T.WATER) m |= 4; if (g.tile(x - 1, y) !== T.WATER) m |= 8; ctx.drawImage(TileArt.water(pal, wf, m), px, py); break; }
-        case T.GRASS: ctx.drawImage(GROUND_ON ? TileArt.floor(pal, x, y) : TileArt.grass(pal, x, y, !!g.trampled[I(x, y)]), px, py); break;
+        case T.GRASS: ctx.drawImage((GROUND_ON || ILLUST_ON) ? TileArt.floor(pal, x, y) : TileArt.grass(pal, x, y, !!g.trampled[I(x, y)]), px, py, S + 0.75, S + 0.75); break;
         case T.CARPET: ctx.drawImage(TileArt.carpet(pal, x, y), px, py); break;
-        case T.ENTRANCE: ctx.drawImage(TileArt.stairs(pal, false), px, py); break;
-        case T.EXIT: ctx.drawImage(TileArt.stairs(pal, true), px, py); break;
+        case T.ENTRANCE: ctx.drawImage(TileArt.stairs(pal, false), px, py, S, S); break;
+        case T.EXIT: ctx.drawImage(TileArt.stairs(pal, true), px, py, S, S); break;
       }
       if (g.webs[I(x, y)]) ctx.drawImage(PropArt.web(), px, py);
       // 벽 바로 아래 바닥은 그늘
@@ -178,14 +179,14 @@ export class WorldView {
         if (!seen(x, y)) continue; const t = L.tiles[I(x, y)]; const px = x * S, py = y * S;
         if (t === T.WALL) {
           const below = g.tile(x, y + 1);
-          if (below !== T.WALL && below !== T.VOID && seen(x, y + 1)) ctx.drawImage(TileArt.wallFace(pal, x, y), px, py);
-          else { let m = 0; const fl = (xx, yy) => { const tt = g.tile(xx, yy); return tt !== T.WALL && tt !== T.VOID; }; if (fl(x, y - 1)) m |= 1; if (fl(x + 1, y)) m |= 2; if (fl(x, y + 1)) m |= 4; if (fl(x - 1, y)) m |= 8; ctx.drawImage(TileArt.wallTop(pal, m, x, y), px, py); }
+          if (below !== T.WALL && below !== T.VOID && seen(x, y + 1)) ctx.drawImage(TileArt.wallFace(pal, x, y), px, py, S, S);
+          else { let m = 0; const fl = (xx, yy) => { const tt = g.tile(xx, yy); return tt !== T.WALL && tt !== T.VOID; }; if (fl(x, y - 1)) m |= 1; if (fl(x + 1, y)) m |= 2; if (fl(x, y + 1)) m |= 4; if (fl(x - 1, y)) m |= 8; ctx.drawImage(TileArt.wallTop(pal, m, x, y), px, py, S, S); }
         } else if (t === T.DOOR || t === T.ARCH) {
-          const open = t === T.ARCH || !!g.entAt(x, y); ctx.drawImage(TileArt.floor(pal, x, y), px, py); ctx.drawImage(TileArt.door(pal, open, t === T.ARCH), px, py);
+          const open = t === T.ARCH || !!g.entAt(x, y); ctx.drawImage(TileArt.floor(pal, x, y), px, py, S, S); ctx.drawImage(TileArt.door(pal, open, t === T.ARCH), px, py, S, S);
         } else if (t === T.PILLAR) ctx.drawImage(TileArt.pillar(pal), px, py + S - 88);
       }
       // 횃불
-      for (const [tx, ty] of g.torches) if (ty === y && tx >= x0 && tx <= x1 && seen(tx, ty)) ctx.drawImage(PropArt.torch(Math.floor(this.time * 8 + tx) % 4), tx * S, ty * S + 4);
+      for (const [tx, ty] of g.torches) if (ty === y && tx >= x0 && tx <= x1 && seen(tx, ty)) ctx.drawImage(PropArt.torch(Math.floor(this.time * 8 + tx) % 4), tx * S, ty * S + 4, S, S);
       // 아이템
       for (const it of g.items) if (it.y === y && seen(it.x, it.y)) {
         const px = it.x * S, py = it.y * S; const bob = -6 + Math.sin(this.time * 3 + it.x) * 4;
@@ -237,6 +238,16 @@ export class WorldView {
     if (e.kind === 'enemy' && e.ai.hidden && e.ai.state !== 'hunt') return;
     if (e.kind === 'player') return this.drawHero(ctx, e, v);
     if (SD_MONSTERS.has(e.type) && e.ai?.state !== 'bones') return this.drawMon(ctx, e, v);
+    const ill = illustImg(e.type);
+    if (ill) { const size = creatureFrames(e.type).size; const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1; const H0 = v.hurtBig ? 0.45 : 0.3;
+      let name = 'idle', u = 0, t = this.time + v.phase;
+      if (v.dead > 0) { name = 'death'; u = Math.min(1, v.dead * 2.2); }
+      else if (v.hurt > 0) { name = v.hurtBig ? 'hurt_heavy' : v.hurtLight ? 'hurt_light' : 'hurt_mid'; u = (H0 - v.hurt) / H0; }
+      else if (v.lunge && v.lunge.t > 0) { name = 'atk1'; u = v.lunge.t / v.lunge.dur; }
+      else if (v.q.length || (v.hop && v.hop > 0)) { name = 'walk'; t = v.walkT * 1.35; }
+      const bx0 = v.x + S / 2, by0 = v.y + S - 2 + (e.def?.flying ? Math.sin(this.time * 4 + v.phase) * 4 - 8 : 0);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx0, v.y + S - 5, size * 0.24, size * 0.07, 0, 0, Math.PI * 2); ctx.fill();
+      drawIllust(ctx, e.type, ill, bx0, by0 - 2, size, { name, u, t, dir: name.startsWith('hurt') ? -(v.hurtDir || fx) : fx, flip: fx < 0 }); return; }
     const art = creatureFrames(e.type); const size = art.size;
     let frame = 'idle' + (Math.floor((this.time + v.phase) / 0.4) % 4); // 적은 장수로 끊어지게
     if (v.q.length || (v.hop && v.hop > 0)) frame = 'walk' + (Math.floor(v.walkT / 0.085) % 4) * 2;
@@ -287,6 +298,11 @@ export class WorldView {
     else if (e.ai?.windup || e.ai?.state === 'hunt') { name = 'ready'; }
     if (!(v.lunge && v.lunge.t > 0)) v.atkAltNext = true; else if (v.atkAltNext) { v.atkAlt = !v.atkAlt; v.atkAltNext = false; }
     if (e.ai?.windup) ox += Math.sin(this.time * 60) * 1.2;
+    const ill = illustImg(e.type);
+    if (ill) { const H0 = v.hurtBig ? 0.45 : 0.3; const u = name === 'death' ? Math.min(1, v.dead * 2.2) : name.startsWith('hurt') ? (H0 - v.hurt) / H0 : (v.lunge && v.lunge.t > 0) ? v.lunge.t / v.lunge.dur : 0;
+      const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1; const bx0 = v.x + S / 2, by0 = v.y + S - 2;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx0, by0 - 3, size * 0.26, size * 0.07, 0, 0, Math.PI * 2); ctx.fill();
+      drawIllust(ctx, e.type, ill, bx0, by0 - 2, size, { name, u, t, dir: name.startsWith('hurt') ? (v.hurtDir || fx) * -1 : fx, flip: fx < 0 }); return; }
     const bx = v.x + S / 2 + ox, by = v.y + S - 2 + oy;
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx, by - 3, size * 0.2, size * 0.06, 0, 0, Math.PI * 2); ctx.fill();
     if (e.rare || e.boss) { const r = size * 0.42 + Math.sin(this.time * 5) * 3; const gr = ctx.createRadialGradient(bx, by - size * 0.4, r * 0.2, bx, by - size * 0.4, r); gr.addColorStop(0, e.boss ? 'rgba(255,60,60,0.25)' : 'rgba(255,210,80,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(bx - r, by - size * 0.4 - r, r * 2, r * 2); }
@@ -308,6 +324,11 @@ export class WorldView {
       // 가만히 오래 있으면 두리번거리거나 기지개
       if (!fight && !tired && v.idle > 6) { this.pose(e, (Math.floor(v.idle) % 2) ? 'idle_look' : 'idle_stretch'); v.idle = -4; }
     }
+    const ill = illustImg(cls);
+    if (ill) { const bx0 = v.x + S / 2, by0 = v.y + S - 2; const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1;
+      const u = v.clip && v.clip.name === name ? v.clip.t / (v.clip.dur || 1) : 0;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx0, by0 - 3, size * 0.22, size * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+      drawIllust(ctx, cls, ill, bx0, by0 - 2, size, { name, u, t, dir: name.startsWith('hurt') ? -fx : fx, flip: fx < 0 }); return; }
     const img = sdFrame(cls, name, t);
     const bx = v.x + S / 2, by = v.y + S - 2;
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(bx, by - 3, size * 0.2, size * 0.06, 0, 0, Math.PI * 2); ctx.fill();
