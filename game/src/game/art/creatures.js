@@ -4,6 +4,7 @@ import { Pix, ramp, mix } from '../../engine/pixel.js';
 import { M } from './palettes.js';
 import { CFG } from '../config.js';
 import { pixelize } from './pixelize.js';
+import { BEASTS, beastFrame } from './beasts.js';
 const PIXEL = typeof location === 'undefined' || new URLSearchParams(location.search).get('pixel') !== '0';
 
 const TAU = Math.PI * 2;
@@ -383,6 +384,7 @@ const cache = new Map();
 // 한 생물의 프레임을 처음 쓸 때 만든다
 export function creatureFrames(id) {
   if (cache.has(id)) return cache.get(id);
+  if (PIXEL && BEASTS.has(id)) { const size = sizeOf(id); const frames = {}; for (const f of FRAMES) frames[f] = beastFrame(id, poseOf(f), size); frames.hurt = frames.hurt0; const out = { frames, size, res: 3 }; cache.set(id, out); return out; }
   const fn = D[id] || D.slime; const size = sizeOf(id); const R = PIXEL ? 6 : CFG.ART_RES || 1; const frames = {}; // 픽셀 모드: 6배로 굽고 2칸씩 묶어 주인공과 같은 3배 밀도
   for (const f of FRAMES) {
     const p = new Pix(size * R, size * R); p.k = R; const q = poseOf(f);

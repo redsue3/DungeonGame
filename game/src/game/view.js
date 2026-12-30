@@ -238,8 +238,8 @@ export class WorldView {
     if (e.kind === 'player') return this.drawHero(ctx, e, v);
     if (SD_MONSTERS.has(e.type) && e.ai?.state !== 'bones') return this.drawMon(ctx, e, v);
     const art = creatureFrames(e.type); const size = art.size;
-    let frame = 'idle' + (Math.floor((this.time + v.phase) / 0.24) % 4);
-    if (v.q.length || (v.hop && v.hop > 0)) frame = 'walk' + (Math.floor(v.walkT / 0.042) % 8);
+    let frame = 'idle' + (Math.floor((this.time + v.phase) / 0.4) % 4); // 적은 장수로 끊어지게
+    if (v.q.length || (v.hop && v.hop > 0)) frame = 'walk' + (Math.floor(v.walkT / 0.085) % 4) * 2;
     if (v.lunge && v.lunge.t > 0) frame = 'atk' + Math.min(3, Math.floor(v.lunge.t / v.lunge.dur * 4));
     if (v.hurt > 0.04) frame = v.hurt > 0.14 ? 'hurt0' : 'hurt1';
     // 공격: 뒤로 움찔(예비 동작) → 늘어나며 덮침 → 돌아옴 / 피격: 약하면 움찔, 보통이면 밀림, 크게 맞으면 젖혀지며 번쩍
