@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#2b2b2b"><canvas id="c"></canvas>
+<script type="module">
+import { sdFrame, clipInfo } from '../src/game/art/sd.js';
+const q = new URLSearchParams(location.search); const ids = (q.get('ids') || 'warrior').split(','); const z = +(q.get('z') || 3); const clip = q.get('clip') || 'idle';
+const ref = new Image(); ref.src = q.get('ref') || ''; await new Promise(r => { ref.onload = r; ref.onerror = r; setTimeout(r, 1500); });
+const c = document.getElementById('c'); const rw = ref.width || 0; c.width = (rw + 170 * ids.length) * z; c.height = 175 * z; const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+if (rw) x.drawImage(ref, 0, 0, rw * z, ref.height * z);
+ids.forEach((id, i) => { const im = sdFrame(id, clip, +(q.get('t') || 0.1) * clipInfo(clip, id).dur); x.drawImage(im, (rw + i * 170) * z, 0, im.width * z, im.height * z); });
+window.done = true;
+</script>

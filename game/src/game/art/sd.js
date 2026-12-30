@@ -3,7 +3,7 @@
 import { CFG } from '../config.js';
 import { pixelize } from './pixelize.js';
 
-export const SD_RES = 3;
+export const SD_RES = 4; const PX_N = 2; // 4배로 그려 2칸씩 묶는다 → 80칸 캐릭터가 160픽셀 픽셀아트 (참고 그림과 같은 밀도)
 export const SD_CLASSES = ['warrior', 'rogue', 'mage', 'paladin'];
 const U = CFG.UNIT || 80; const FPS = 12; const LW = 0.75;
 
@@ -22,10 +22,10 @@ const WHITE = pal(0xf6f4fa, { shade: 0.12 }); const BLACK = pal(0x2a2433, { ligh
 
 // ───────── 네 주인공 ─────────
 const HEROES = {
-  warrior: { hair: pal(0xd23a44), eye: [0xffc030, 0x9a4a10], style: 'side', hairLen: 44, top: WHITE, plate: STEEL, trim: pal(0xc8303a), skirt: pal(0xc8303a), sleeve: WHITE, glove: STEEL, thigh: SKIN, shin: STEEL, boot: pal(0x7d8798), acc: 'scarf', accC: pal(0xd8303a), weapon: 'greatsword' },
-  rogue: { hair: pal(0xc4bdea, { shade: 0.3 }), eye: [0xb070ff, 0x4a1a90], style: 'pony', hairLen: 46, top: pal(0x1f6a70), plate: pal(0x2b8a8a), trim: pal(0xc0a060), skirt: BLACK, shorts: true, sleeve: pal(0x1f6a70), glove: BLACK, thigh: BLACK, shin: BLACK, boot: pal(0x3a2e3a), acc: 'hood', accC: pal(0x1a5a60), weapon: 'daggers' },
-  mage: { hair: pal(0x92ccff, { shade: 0.3 }), eye: [0x40e0ff, 0x1050a0], style: 'twin', hairLen: 52, top: pal(0x2c3480), plate: WHITE, trim: GOLD, skirt: pal(0x2c3480), longSkirt: true, sleeve: pal(0x2c3480), wide: true, glove: SKIN, thigh: pal(0x2c3480), shin: pal(0x2c3480), stripes: true, boot: pal(0x8a5a32), acc: 'hat', accC: pal(0x2a2e6e), weapon: 'staff', cape: pal(0x2c3480) },
-  paladin: { hair: pal(0xf6d264, { shade: 0.3, light: 0.45 }), eye: [0x40d080, 0x0a6a3a], style: 'braid', hairLen: 50, top: WHITE, plate: GOLD, trim: GOLD, skirt: WHITE, longSkirt: true, sleeve: WHITE, glove: GOLD, thigh: WHITE, shin: WHITE, boot: GOLD, acc: 'tiara', accC: GOLD, weapon: 'mace', cape: WHITE, gem: pal(0x3a7aff) },
+  warrior: { hair: pal(0xd23a44), eye: [0xffc030, 0x9a4a10], style: 'side', hairLen: 44, top: WHITE, plate: STEEL, trim: pal(0xc8303a), skirt: pal(0xc8303a), sleeve: WHITE, glove: STEEL, thigh: SKIN, shin: STEEL, boot: pal(0x7d8798), acc: 'scarf', accC: pal(0xd8303a), weapon: 'greatsword', bow: GOLD },
+  rogue: { hair: pal(0xc4bdea, { shade: 0.3 }), eye: [0xb070ff, 0x4a1a90], style: 'pony', hairLen: 46, top: pal(0x1f6a70), plate: pal(0x2b8a8a), trim: pal(0xc0a060), skirt: BLACK, shorts: true, sleeve: pal(0x1f6a70), glove: BLACK, thigh: BLACK, shin: BLACK, boot: pal(0x3a2e3a), acc: 'hood', accC: pal(0x1a5a60), weapon: 'daggers', bow: pal(0xb070ff) },
+  mage: { hair: pal(0x92ccff, { shade: 0.3 }), eye: [0x40e0ff, 0x1050a0], style: 'twin', hairLen: 52, top: pal(0x2c3480), plate: WHITE, trim: GOLD, skirt: pal(0x2c3480), longSkirt: true, sleeve: pal(0x2c3480), wide: true, glove: SKIN, thigh: pal(0x2c3480), shin: pal(0x2c3480), stripes: true, boot: pal(0x8a5a32), acc: 'hat', accC: pal(0x2a2e6e), weapon: 'staff', cape: pal(0x2c3480), bow: pal(0x40c8ff) },
+  paladin: { hair: pal(0xf6d264, { shade: 0.3, light: 0.45 }), eye: [0x40d080, 0x0a6a3a], style: 'braid', hairLen: 50, top: WHITE, plate: GOLD, trim: GOLD, skirt: WHITE, longSkirt: true, sleeve: WHITE, glove: GOLD, thigh: WHITE, shin: WHITE, boot: GOLD, acc: 'tiara', accC: GOLD, weapon: 'mace', cape: WHITE, gem: pal(0x3a7aff), bow: pal(0x3a7aff) },
 };
 
 
@@ -85,18 +85,26 @@ function darker(c) { if (dcache.has(c)) return dcache.get(c); const d = c.map((s
 
 // ───────── 머리카락 ─────────
 function star(ctx, x, y, R, r, c) { const p = P(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5; const rr = i % 2 ? r : R; const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr; if (i) p.lineTo(px, py); else p.moveTo(px, py); } p.closePath(); cel(ctx, p, c, { d: 0.5, lw: 0.5 }); }
+// 머리카락 결: 경로 안에 어두운 결(그늘색)과 밝은 결(윤기)을 여러 가닥 긋는다
+function strands(ctx, p, c, x0, x1, y0, y1, n = 6, hi = true) {
+  ctx.save(); ctx.clip(p); ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; const x = x0 + (x1 - x0) * t; const bend = (t - 0.5) * 5;
+    ctx.strokeStyle = c[1]; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(x - bend * 0.3, y0 + (y1 - y0) * 0.25 + (i % 2) * 2); ctx.quadraticCurveTo(x + bend * 0.6, y0 + (y1 - y0) * 0.6, x + bend, y1 + 1); ctx.stroke();
+    if (hi && i % 2 === 0) { ctx.strokeStyle = c[2]; ctx.lineWidth = 0.55; ctx.beginPath(); ctx.moveTo(x + 1.2 - bend * 0.2, y0 + (y1 - y0) * 0.12); ctx.quadraticCurveTo(x + 1.4 + bend * 0.2, y0 + (y1 - y0) * 0.3, x + 1.3 + bend * 0.4, y0 + (y1 - y0) * 0.42); ctx.stroke(); } }
+  ctx.restore();
+}
 function twinTail(ctx, c) {
-  const t = P(); t.moveTo(1, -2); t.bezierCurveTo(-7, 2, -9, 14, -6, 22); t.quadraticCurveTo(-4, 27, -7, 31); t.quadraticCurveTo(0, 28, 0, 20); t.bezierCurveTo(1, 11, 3, 4, 4, 1); t.closePath(); cel(ctx, t, c, { d: 1.3 });
+  ctx.scale(1.3, 1.3); const t = P(); t.moveTo(1, -2); t.bezierCurveTo(-8, 2, -11, 14, -7, 22); t.quadraticCurveTo(-4, 27, -8, 32); t.quadraticCurveTo(-3, 30, -2, 27); t.quadraticCurveTo(-1, 30, 1, 29); t.quadraticCurveTo(0, 26, 0.5, 20); t.bezierCurveTo(1.5, 11, 3, 4, 4, 1); t.closePath(); cel(ctx, t, c, { d: 1.3 }); strands(ctx, t, c, -9, 3, -2, 31, 4);
   star(ctx, 1, -1, 3, 1.4, GOLD);
 }
 function hairBack(ctx, h, q) {
   const c = h.hair; const sw = (q.hair || 0) + (q.lean || 0) * 0.6; const L = h.hairLen;
-  const p = P(); p.moveTo(26, 33); p.bezierCurveTo(23, 15, 59, 14, 56.5, 33);
-  p.bezierCurveTo(57, L - 6, 53, L, 50, L - 1); p.quadraticCurveTo(46, L - 5, 42, L + 1); p.quadraticCurveTo(37, L - 4, 33, L); p.quadraticCurveTo(28, L - 3, 27, L - 6); p.bezierCurveTo(25, 42, 25.5, 38, 26, 33); p.closePath();
-  cel(ctx, p, darker(c), { d: 1.6 });
+  const p = P(); p.moveTo(25, 33); p.bezierCurveTo(21, 13, 61, 12, 58, 33);
+  p.bezierCurveTo(59.5, L - 7, 57, L - 1, 54, L); p.quadraticCurveTo(52, L - 4, 50, L - 1); p.quadraticCurveTo(47, L - 5, 44, L + 1); p.quadraticCurveTo(40, L - 4, 36, L + 0.5); p.quadraticCurveTo(32, L - 4, 29, L - 1); p.quadraticCurveTo(25.5, L - 3, 25, L - 7); p.bezierCurveTo(23, 43, 23.5, 38, 25, 33); p.closePath();
+  cel(ctx, p, darker(c), { d: 1.6 }); strands(ctx, p, darker(c), 24, 58, 22, L, 7, false);
   ctx.save();
-  if (h.style === 'side') { ctx.translate(29, 21); ctx.rotate(-0.25 + sw); const t = P(); t.moveTo(0, -2); t.bezierCurveTo(-9, -4, -14, 8, -11, 22); t.quadraticCurveTo(-10, 28, -6, 31); t.quadraticCurveTo(-7, 24, -3, 16); t.bezierCurveTo(-1, 9, 2, 3, 3, 1); t.closePath(); cel(ctx, t, c, { d: 1.4 }); cel(ctx, ell(0, 0, 2.4, 2.2), GOLD, { d: 0.6 }); }
-  if (h.style === 'pony') { ctx.translate(30, 36); ctx.rotate(0.1 + sw); const t = P(); t.moveTo(1, -3); t.bezierCurveTo(-8, 2, -10, 14, -7, 24); t.quadraticCurveTo(-5, 30, -9, 34); t.quadraticCurveTo(-1, 31, -1, 22); t.bezierCurveTo(0, 12, 3, 4, 4, 0); t.closePath(); cel(ctx, t, c, { d: 1.4 }); cel(ctx, ell(0.5, -1, 2.2, 1.8), h.accC, { d: 0.6 }); }
+  if (h.style === 'side') { ctx.translate(29, 21); ctx.rotate(-0.25 + sw); const t = P(); t.moveTo(0, -2); ctx.scale(1.25, 1.35); t.bezierCurveTo(-10, -4, -16, 8, -13, 22); t.quadraticCurveTo(-12, 28, -7, 32); t.quadraticCurveTo(-7.5, 28, -5, 27); t.quadraticCurveTo(-6, 22, -3, 16); t.bezierCurveTo(-1, 9, 2, 3, 3, 1); t.closePath(); cel(ctx, t, c, { d: 1.4 }); strands(ctx, t, c, -14, 2, -3, 31, 4); cel(ctx, ell(0, 0, 2.4, 2.2), GOLD, { d: 0.6 }); }
+  if (h.style === 'pony') { ctx.translate(30, 36); ctx.rotate(0.1 + sw); const t = P(); t.moveTo(1, -3); ctx.scale(1.2, 1.25); t.bezierCurveTo(-8, 2, -10, 14, -7, 24); t.quadraticCurveTo(-5, 30, -9, 34); t.quadraticCurveTo(-1, 31, -1, 22); t.bezierCurveTo(0, 12, 3, 4, 4, 0); t.closePath(); cel(ctx, t, c, { d: 1.4 }); strands(ctx, t, c, -9, 3, -3, 33, 3); cel(ctx, ell(0.5, -1, 2.2, 1.8), h.accC, { d: 0.6 }); }
   if (h.style === 'twin') { ctx.translate(28, 27); ctx.rotate(0.15 + sw); twinTail(ctx, c); }
   if (h.style === 'braid') { ctx.translate(31, 36); ctx.rotate(0.05 + sw * 0.7); for (let i = 0; i < 6; i++) cel(ctx, ell(-1.2 + Math.sin(i * 1.3) * 0.6, i * 3.6, 2.8 - i * 0.18, 2.3, 0.3 * (i % 2 ? 1 : -1)), c, { d: 0.8 }); cel(ctx, ell(-1, 21.5, 1.8, 1.2), h.gem, { d: 0.5 }); const tip = P(); tip.moveTo(-3, 22); tip.quadraticCurveTo(-1, 27, -2.5, 29); tip.quadraticCurveTo(1, 26, 1, 22); tip.closePath(); cel(ctx, tip, c, { d: 0.6 }); }
   ctx.restore();
@@ -111,7 +119,9 @@ function hairFront(ctx, h, q) {
   p.lineTo(roots[0][0], roots[0][1]);
   for (let i = 0; i < tips.length; i++) { const [tx, ty] = tips[i], [rx, ry] = roots[i], [nx, ny] = roots[i + 1]; p.quadraticCurveTo(rx + 0.6, (ry + ty) / 2 + 1, tx, ty); p.quadraticCurveTo(nx + 1.4, (ny + ty) / 2, nx, ny); }
   p.quadraticCurveTo(30.4, 38, 29.4, 45.5); p.quadraticCurveTo(27, 42, 26.4, 39); p.closePath();
-  cel(ctx, p, c, { d: 1.2 });
+  cel(ctx, p, c, { d: 1.2 }); strands(ctx, p, c, 27, 56, 17, 33, 7);
+  // 옆머리: 얼굴 양옆으로 길게 내려와 얼굴을 감싼다
+  if (!h.mon || h.style !== 'none') for (const [x0, x1, len, d] of [[52.2, 57.4, 51, 1], [26, 30.8, 48, -1]]) { const sl = P(); sl.moveTo(x0, 27); sl.quadraticCurveTo(x1 + d * 0.8, 33, x1 + d * 0.4, len - 4); sl.quadraticCurveTo((x0 + x1) / 2 + d * 0.6, len - 2, (x0 + x1) / 2, len + 1.5); sl.quadraticCurveTo((x0 + x1) / 2 - d * 0.6, len - 3, x0 - d * 0.4, len - 6); sl.quadraticCurveTo(x0 - d * 1.4, 36, x0, 27); sl.closePath(); cel(ctx, sl, c, { d: 0.9 }); strands(ctx, sl, c, Math.min(x0, x1), Math.max(x0, x1), 28, len, 2); }
   ctx.strokeStyle = c[1]; ctx.lineWidth = 0.55; ctx.lineCap = 'round';
   for (const [tx, ty] of tips.slice(1, 5)) { ctx.beginPath(); ctx.moveTo(tx + 1.3, ty - 4.5); ctx.quadraticCurveTo(tx + 1.6, ty - 2, tx + 0.6, ty - 0.8); ctx.stroke(); }
   // 윤기(천사 고리)
@@ -178,7 +188,8 @@ function monFace(ctx, h, q) {
     if (!shut) for (const [x, w] of [[46.8, 2.6], [37.4, 2]]) { ctx.fillStyle = css(mix(gc, [255, 255, 255], 0.5)); ctx.beginPath(); ctx.ellipse(x, 36, w, 1.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = css(gc); ctx.beginPath(); ctx.ellipse(x, 36.3, w * 0.7, 0.9, 0, 0, Math.PI * 2); ctx.fill(); }
   }
 }
-function eye(ctx, h, q, cx, cy, w) {
+function eye(ctx, h, q, cx, cy, w) { ctx.save(); ctx.translate(cx, cy + 0.6); ctx.scale(1.12, 1.16); ctx.translate(-cx, -cy); eye0(ctx, h, q, cx, cy, w); ctx.restore(); }
+function eye0(ctx, h, q, cx, cy, w) {
   const ex = q.eyes || 'open'; const dark = 'rgb(58,30,46)'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if (h.eyeGlow && ex !== 'closed' && ex !== 'wince' && ex !== 'dizzy') { const gc = hx(h.eye[0]); const p = P(); p.moveTo(cx - 3 * w, cy + 0.6); p.quadraticCurveTo(cx, cy - 3.4, cx + 3.2 * w, cy - 1.2); p.quadraticCurveTo(cx + 0.4 * w, cy + 2.6, cx - 3 * w, cy + 0.6); p.closePath(); ctx.fillStyle = 'rgb(30,14,20)'; ctx.fill(p); ctx.fillStyle = css(gc); ctx.beginPath(); ctx.ellipse(cx + 0.4 * w, cy - 0.2, 1.3 * w, 1.3, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgb(255,250,220)'; ctx.fillRect(cx + 0.1 * w, cy - 0.9, 0.7, 0.7); ctx.strokeStyle = dark; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(cx - 3.2 * w, cy - 2.6 + (w === 1 ? 0 : 1.2)); ctx.lineTo(cx + 3 * w, cy - 4.6 + (w === 1 ? 1.4 : 0)); ctx.stroke(); return; }
   const s = w === 1 ? 1 : -1;
@@ -255,6 +266,8 @@ function torso(ctx, h, q) {
   if (h.weapon === 'staff') { const c = P(); c.moveTo(36, 50.5); c.lineTo(44.6, 50.5); c.lineTo(42, 54.5); c.lineTo(40.3, 52.4); c.lineTo(38.6, 54.5); c.closePath(); cel(ctx, c, WHITE, { d: 0.5, lw: 0.5 }); star(ctx, 40.3, 55.2, 1.6, 0.7, GOLD); }
   if (h.weapon === 'mace') { const b = P(); b.moveTo(36.4, 51.4); b.quadraticCurveTo(40.4, 50, 44.4, 51.4); b.lineTo(43.4, 55.2); b.quadraticCurveTo(40.4, 56.4, 37.4, 55.2); b.closePath(); cel(ctx, b, GOLD, { d: 0.7, lw: 0.6 }); cel(ctx, ell(40.4, 53, 1.3, 1.5), h.gem, { d: 0.3, lw: 0.4 }); }
   ctx.fillStyle = h.trim[1]; ctx.fillRect(35.6, 56.2, 9, 1.4); ctx.fillStyle = GOLD[0]; ctx.fillRect(41.4, 56, 1.6, 1.8);
+  if (!h.mon && !h.shorts) { ctx.save(); ctx.fillStyle = 'rgb(250,246,252)'; ctx.strokeStyle = 'rgba(120,110,140,0.9)'; ctx.lineWidth = 0.4; const fy = (h.longSkirt ? 69 : 66.5); const fl = h.longSkirt ? 7 : 6.5; const x0 = 35 - fl - 0.5, x1 = 45 + fl + 0.5; ctx.beginPath(); ctx.moveTo(x0, fy - 1.2); for (let x = x0; x <= x1; x += 2.2) { ctx.quadraticCurveTo(x + 1.1, fy + 1.6, x + 2.2, fy - 0.2); } ctx.lineTo(x1, fy - 1.6); ctx.lineTo(x0, fy - 1.6); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+  if (!h.mon && h.bow) { const bc = h.bow; for (const d of [-1, 1]) { const w = P(); w.moveTo(40.3, 50.2); w.quadraticCurveTo(40.3 + d * 3.5, 47.6, 40.3 + d * 3.6, 50.4); w.quadraticCurveTo(40.3 + d * 3.4, 52.6, 40.3, 50.6); w.closePath(); cel(ctx, w, bc, { d: 0.4, lw: 0.45 }); } for (const d of [-1, 1]) { const tl = P(); tl.moveTo(40.1, 50.6); tl.lineTo(40.1 + d * 1.8, 54.2); tl.lineTo(40.1 + d * 0.4, 54); tl.closePath(); cel(ctx, tl, bc, { d: 0.3, lw: 0.4 }); } cel(ctx, ell(40.3, 50.5, 1, 1), bc, { d: 0.2, lw: 0.4 }); }
   if (h.acc === 'scarf') { const s = P(); s.moveTo(35.6, 48.6); s.quadraticCurveTo(40.6, 51.6, 46, 48.4); s.lineTo(45.4, 51); s.quadraticCurveTo(40.6, 53.4, 35.6, 51.2); s.closePath(); cel(ctx, s, h.accC, { d: 0.8 }); }
   if (h.acc === 'hood') { const s = P(); s.moveTo(33.6, 47.6); s.quadraticCurveTo(40.4, 54, 47, 47.4); s.quadraticCurveTo(46.4, 51.6, 40.4, 52.6); s.quadraticCurveTo(34.4, 51.6, 33.6, 47.6); s.closePath(); cel(ctx, s, h.accC, { d: 0.8 }); }
 }
@@ -540,7 +553,7 @@ export function sdFrame(cls, name, t, size = U) {
   if (!layer || layer.width !== W) { layer = document.createElement('canvas'); layer.width = W; layer.height = W; }
   const lc = layer.getContext('2d'); lc.clearRect(0, 0, W, W); lc.save(); lc.scale(size / U, size / U); drawSD(lc, cls, q, fi / FPS); lc.restore();
   if (q.tint && q.tint[3] > 0.01) { lc.save(); lc.globalCompositeOperation = 'source-atop'; lc.fillStyle = `rgba(${q.tint[0]},${q.tint[1]},${q.tint[2]},${q.tint[3]})`; lc.fillRect(0, 0, W, W); lc.restore(); }
-  const px = PIXEL ? pixelize(layer, SD_RES, { rim: 0.18 }) : layer;
+  const px = PIXEL ? pixelize(layer, PX_N, { rim: 0.18 }) : layer;
   if (HEROES[cls]?.ghost && PIXEL) ghostFade(px);
   if (PIXEL) { out.width = px.width; out.height = px.height; }
   if (PIXEL && q.dis > 0.001) dissolve(px, q.dis);
@@ -550,5 +563,5 @@ export function sdFrame(cls, name, t, size = U) {
 export function sdLegacy(cls) {
   const frames = {}; const mk = (name, k, cnt) => { const d = clipInfo(name, cls).dur; for (let i = 0; i < cnt; i++) frames[k + i] = sdFrame(cls, name, d * i / cnt); };
   mk('idle', 'idle', 4); mk('walk', 'walk', 8); mk('atk1', 'atk', 4); frames.hurt0 = sdFrame(cls, 'hurt_mid', 0.1); frames.hurt1 = sdFrame(cls, 'hurt_mid', 0.25); frames.hurt = frames.hurt0;
-  return { size: U, res: SD_RES, frames };
+  return { size: U, res: PIXEL ? SD_RES / PX_N : SD_RES, frames };
 }
