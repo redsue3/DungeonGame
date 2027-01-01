@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image
 
 def hx(c):
+    if not isinstance(c, str): return tuple(int(v) for v in c[:3])
     c = c.lstrip('#'); return (int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16))
 
 def ramp(base, shade=None, light=None, line=None):
@@ -45,6 +46,7 @@ class Canvas:
         n = max(abs(x1 - x0), abs(y1 - y0)) or 1
         for t in range(n + 1): self.set(p, round(x0 + (x1 - x0) * t / n), round(y0 + (y1 - y0) * t / n))
     def dot(self, x, y, c):
+        if not (0 <= x < self.w and 0 <= y < self.h): return
         self.detail[(x, y)] = hx(c) if isinstance(c, str) else c
     def clear(self, x, y):
         if 0 <= x < self.w and 0 <= y < self.h: self.part[y, x] = -1

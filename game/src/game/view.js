@@ -6,7 +6,7 @@ import { TileArt } from './art/tiles.js';
 import { PropArt, IconArt } from './art/props.js';
 import { creatureFrames } from './art/creatures.js';
 import { illustImg, drawIllust, ILLUST_ON } from './art/illust.js';
-import { dotHero, drawDotHero, DOT_ON } from './art/dot.js';
+import { dotHero, drawDotHero, dotMon, drawDotMon, DOT_ON } from './art/dot.js';
 import { sdFrame, clipInfo, SD_MONSTERS } from './art/sd.js';
 import { sizeOf } from './art/creatures.js';
 import { Ground } from './art/ground.js';
@@ -239,6 +239,16 @@ export class WorldView {
     if (e.kind === 'enemy' && e.ai.hidden && e.ai.state !== 'hunt') return;
     if (e.kind === 'player') return this.drawHero(ctx, e, v);
     if (SD_MONSTERS.has(e.type) && e.ai?.state !== 'bones') return this.drawMon(ctx, e, v);
+    const dm = dotMon(e.type);
+    if (dm) { const size = creatureFrames(e.type).size; const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1; const H0 = v.hurtBig ? 0.45 : 0.3;
+      let name = 'idle', u = 0, t = this.time + v.phase;
+      if (v.dead > 0) { name = 'death'; u = Math.min(1, v.dead * 2.2); }
+      else if (v.hurt > 0) { name = v.hurtBig ? 'hurt_heavy' : v.hurtLight ? 'hurt_light' : 'hurt_mid'; u = (H0 - v.hurt) / H0; }
+      else if (v.lunge && v.lunge.t > 0) { name = 'atk1'; u = v.lunge.t / v.lunge.dur; }
+      else if (v.q.length || (v.hop && v.hop > 0)) { name = 'walk'; t = v.walkT * 1.35; }
+      const fly = e.def?.flying ? (Math.floor(this.time * 3 + v.phase) % 2) * 2 - 8 : 0; const bx0 = v.x + S / 2, by0 = v.y + S - 2;
+      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(bx0, by0 - 3, size * 0.22, size * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+      drawDotMon(ctx, dm, bx0, by0 + fly, { name, u, t, dir: name.startsWith('hurt') ? -(v.hurtDir || fx) : fx, flip: fx < 0 }); return; }
     const ill = illustImg(e.type);
     if (ill) { const size = creatureFrames(e.type).size; const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1; const H0 = v.hurtBig ? 0.45 : 0.3;
       let name = 'idle', u = 0, t = this.time + v.phase;
@@ -299,6 +309,12 @@ export class WorldView {
     else if (e.ai?.windup || e.ai?.state === 'hunt') { name = 'ready'; }
     if (!(v.lunge && v.lunge.t > 0)) v.atkAltNext = true; else if (v.atkAltNext) { v.atkAlt = !v.atkAlt; v.atkAltNext = false; }
     if (e.ai?.windup) ox += Math.sin(this.time * 60) * 1.2;
+    const dm = dotMon(e.type);
+    if (dm) { const H0 = v.hurtBig ? 0.45 : 0.3; const u = name === 'death' ? Math.min(1, v.dead * 2.2) : name.startsWith('hurt') ? (H0 - v.hurt) / H0 : (v.lunge && v.lunge.t > 0) ? v.lunge.t / v.lunge.dur : 0;
+      const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1; const bx0 = v.x + S / 2, by0 = v.y + S - 2;
+      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(bx0, by0 - 3, size * 0.24, size * 0.065, 0, 0, Math.PI * 2); ctx.fill();
+      if (e.rare || e.boss) { ctx.save(); ctx.globalAlpha = 0.5 + Math.sin(this.time * 5) * 0.2; ctx.fillStyle = e.boss ? '#ff4a4a' : '#ffd24a'; ctx.fillRect(Math.round(bx0) - 2, v.y - 6, 4, 4); ctx.restore(); }
+      drawDotMon(ctx, dm, bx0, by0, { name, u, t: this.time + v.phase, dir: name.startsWith('hurt') ? (v.hurtDir || fx) * -1 : fx, flip: fx < 0 }); return; }
     const ill = illustImg(e.type);
     if (ill) { const H0 = v.hurtBig ? 0.45 : 0.3; const u = name === 'death' ? Math.min(1, v.dead * 2.2) : name.startsWith('hurt') ? (H0 - v.hurt) / H0 : (v.lunge && v.lunge.t > 0) ? v.lunge.t / v.lunge.dur : 0;
       const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1; const bx0 = v.x + S / 2, by0 = v.y + S - 2;

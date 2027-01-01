@@ -8,8 +8,13 @@ import { creatureFrames } from './art/creatures.js';
 import { sdLegacy } from './art/sd.js';
 const heroArt = (k) => (CLASSES[k] ? sdLegacy(k) : creatureFrames(k));
 import { illustImg } from './art/illust.js';
+import { drawCardScene, dotHero } from './art/dot.js';
 // 초상화: 일러스트가 있으면 그 그림을 칸에 맞춰(발 기준) 그리고, 없으면 예전 그림
 function drawArt(ctx, k, fr, x, y, w, h) {
+  const dh = dotHero(k);
+  if (dh) { const F = ['idle0', 'idle1', 'walk0', 'walk1', 'walk2', 'walk3']; let i = 0; const m = /^(idle|walk)(\d)/.exec(fr || ''); if (m) i = m[1] === 'idle' ? (+m[2] % 2) : 2 + (+m[2] % 4);
+    const sc = Math.max(1, Math.floor(Math.min(w, h) / 40)); const ps = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(dh, i * 40, 0, 40, 40, Math.round(x + (w - 40 * sc) / 2), Math.round(y + h - 40 * sc), 40 * sc, 40 * sc); ctx.imageSmoothingEnabled = ps; return; }
   const im = illustImg(k);
   if (im) { const s = Math.min(w / im.width, h / im.height) * 0.92; const dw = im.width * s, dh = im.height * s; const ps = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, x + (w - dw) / 2, y + h - dh, dw, dh); ctx.imageSmoothingEnabled = ps; return; }
   ctx.drawImage(heroArt(k).frames[fr], x, y, w, h);
@@ -296,7 +301,8 @@ export class App {
     ctx.lineWidth = selected ? 4 : 2; ctx.strokeStyle = selected ? '#ffe680' : card.rarity === 'rare' ? '#ffcf4a' : card.rarity === 'uncommon' ? '#9ad0ff' : 'rgba(255,240,220,0.6)'; ctx.stroke();
     rr(ctx, x + 8, y + 30, w - 16, 54, 6); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill();
     const icon = card.type === 'curse' ? 'curse' : card.fx.burn ? 'burn' : card.fx.poison ? 'poison' : card.fx.holy ? 'crown' : card.fx.root ? 'root' : card.type === 'def' ? 'shield' : card.fx.dash || card.fx.blink || card.fx.retreat ? 'charge' : (card.range || 1) > 1 || card.target === 'dir' ? 'bow' : card.type === 'atk' ? 'sword' : card.fx.str ? 'str' : 'alert';
-    ctx.imageSmoothingEnabled = false; ctx.drawImage(IconArt(icon), x + w / 2 - 24, y + 33, 48, 48);
+    const cid = card.id || Object.keys(CARDS).find(k => CARDS[k] === card);
+    if (!drawCardScene(ctx, cid, card, x + 8, y + 30, w - 16, 54)) { ctx.imageSmoothingEnabled = false; ctx.drawImage(IconArt(icon), x + w / 2 - 24, y + 33, 48, 48); }
     // 비용
     ctx.beginPath(); ctx.arc(x + 16, y + 16, 15, 0, Math.PI * 2); ctx.fillStyle = '#2a1a0a'; ctx.fill(); ctx.strokeStyle = '#ffb340'; ctx.lineWidth = 2; ctx.stroke();
     ctx.textAlign = 'center'; ctx.font = `bold 17px ${FONT}`; ctx.fillStyle = '#ffd890'; ctx.fillText(card.cost, x + 16, y + 22);

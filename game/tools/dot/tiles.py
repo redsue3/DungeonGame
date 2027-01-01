@@ -12,7 +12,7 @@ PAL = {  # 줄눈, 그늘, 기본, 밝음, 강조, 벽면, 벽 위
  'camp':   dict(m='#2a1f18', s='#3e2e22', b='#4a3828', l='#5a4632', acc='#6e5a3a', acc2='#8a7048', face='#5a3e28', top='#1a130e'),
  'crypt':  dict(m='#24262e', s='#34363f', b='#40434c', l='#4e525c', acc='#a8a08a', acc2='#c8c0a8', face='#464a56', top='#17181d'),
  'cursed': dict(m='#1c1522', s='#2a2032', b='#33283c', l='#40344a', acc='#9a3ab8', acc2='#d070f0', face='#3a2c46', top='#120c16'),
- 'vault':  dict(m='#3a2c1c', s='#5a4428', b='#6a5232', l='#7e643e', acc='#d8ae48', acc2='#f4d67a', face='#6e5434', top='#22180e'),
+ 'vault':  dict(m='#231c16', s='#342a20', b='#3e3226', l='#4c3e2e', acc='#b08a3a', acc2='#e0c060', face='#4a3a2a', top='#16110c'),
 }
 
 def C(c): return np.array(hx(c), float)
