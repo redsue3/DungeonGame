@@ -1,6 +1,7 @@
 // 새 도트 그래픽 (기본). 주인공은 32×36 도트를 한 칸씩 찍은 시트, 바닥·벽은 계층별 26×26 도트.
 // ?art=illust 는 일러스트, ?art=pixel 은 예전 픽셀.
 import { TileArt } from './tiles.js';
+import { PropArt } from './props.js';
 const ART = typeof location !== 'undefined' ? (new URLSearchParams(location.search).get('art') || 'dot') : 'pixel';
 export const DOT_ON = ART === 'dot';
 
@@ -52,6 +53,14 @@ if (DOT_ON) {
     g.fillStyle = 'rgba(255,240,220,0.16)';
     if (m & 1) g.fillRect(0, 0, TP, 1); if (m & 2) g.fillRect(TP - 1, 0, 1, TP); if (m & 4) g.fillRect(0, TP - 1, TP, 1); if (m & 8) g.fillRect(0, 0, 1, TP);
   }) || base.wallTop(pal, m, x, y); };
+  // 방 이야기 소품: 계층별 5종 (tools/dot/tiles.py PROPS)
+  const baseDeco = PropArt.deco;
+  PropArt.deco = (pal, kind) => {
+    const key = 'deco:' + pal + ':' + kind; let c = tileMemo.get(key); if (c) return c;
+    const im = sheet('tiles/' + pal + '_props'); if (!im) return baseDeco(pal, kind);
+    c = document.createElement('canvas'); c.width = c.height = TP * 2; const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.drawImage(im, (kind - 1) * TP, 0, TP, TP, 0, 0, TP * 2, TP * 2); tileMemo.set(key, c); return c;
+  };
 }
 
 // ── 적: 7칸 시트 (idle0 idle1 atk0 atk1 atk2 hurt dead), 칸 크기 = 시트 높이 × (너비/7) ──
@@ -106,4 +115,75 @@ export function drawCardScene(ctx, id, card, x, y, w, h) {
   const k = Math.max(1, Math.floor(Math.min(w / 50, h / 26))); const sw = Math.min(58, Math.floor(w / k)), sh = Math.min(28, Math.floor(h / k));
   const sx = i * 58 + Math.floor((58 - sw) / 2), sy = Math.floor((28 - sh) / 2), dw = sw * k, dh = sh * k;
   ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(im, sx, sy, sw, sh, Math.round(x + (w - dw) / 2), Math.round(y + (h - dh) / 2), dw, dh); ctx.restore(); return true;
+}
+
+// ── 증서 카드 틀: 곳간 장부에서 찢은 양피지. 도트 1칸 = 화면 2px 로 그려 키운다 ──
+const frameMemo = new Map();
+const PAPER = { base: [200, 180, 138], shade: [168, 146, 106], light: [220, 202, 160], edge: [92, 70, 48], stain: [182, 160, 118] };
+const CURSE_P = { base: [74, 58, 86], shade: [56, 42, 66], light: [96, 78, 110], edge: [30, 20, 38], stain: [64, 50, 76] };
+const BAND = { atk: [[138, 52, 46], [96, 32, 30], [168, 78, 66]], def: [[52, 84, 132], [34, 56, 92], [78, 114, 164]], skill: [[58, 106, 70], [38, 74, 48], [84, 136, 94]], curse: [[40, 26, 50], [24, 14, 32], [64, 44, 78]] };
+export function cardFrame(type, rarity, w, h, key = 0) {
+  const W = Math.floor(w / 2), H = Math.floor(h / 2), k = `${type}:${rarity}:${W}:${H}:${key}`;
+  let c = frameMemo.get(k); if (c) return c;
+  c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); const id = g.createImageData(W, H), D = id.data;
+  let s = (W * 131 + H * 7 + key * 977) >>> 0; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const P = type === 'curse' ? CURSE_P : PAPER, B = BAND[type] || BAND.skill;
+  // 찢긴 가장자리: 세 줄마다 0~1칸 안쪽으로
+  const inL = [], inR = []; for (let y = 0; y < H; y += 3) { const a = rnd() < 0.35 ? 1 : 0, b = rnd() < 0.35 ? 1 : 0; for (let j = 0; j < 3; j++) { inL[y + j] = a; inR[y + j] = b; } }
+  const inB = []; for (let x = 0; x < W; x += 2) { const a = rnd() < 0.5 ? 1 : 0; inB[x] = inB[x + 1] = a; }
+  const inside = (x, y) => x >= inL[y] && x < W - inR[y] && y >= 0 && y < H - inB[x];
+  const put = (x, y, col, a = 255) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const i = (y * W + x) * 4; D[i] = col[0]; D[i + 1] = col[1]; D[i + 2] = col[2]; D[i + 3] = a; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!inside(x, y)) continue;
+    const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
+    put(x, y, edge ? P.edge : (!inside(x, y + 2) || !inside(x + 2, y)) ? P.shade : (!inside(x - 2, y) || !inside(x, y - 2)) ? P.light : P.base);
+  }
+  // 얼룩 (2~3칸 덩어리)
+  for (let n = 0; n < 5; n++) { const x = 3 + Math.floor(rnd() * (W - 8)), y = 44 + Math.floor(rnd() * Math.max(1, H - 52)); put(x, y, P.stain); put(x + 1, y, P.stain); if (rnd() < 0.6) put(x, y + 1, P.stain); }
+  // 위쪽 종류 띠
+  for (let y = 2; y <= 11; y++) for (let x = 2; x < W - 2; x++) if (inside(x, y)) put(x, y, y === 11 ? B[1] : y === 2 ? B[2] : B[0]);
+  // 그림 창 (ui.js 의 그림 자리 x+8,y+30,w-16,54 와 같은 곳) — 잉크 테두리
+  const ax0 = 3, ay0 = 14, ax1 = W - 4, ay1 = 14 + 28;
+  for (let y = ay0; y <= ay1; y++) for (let x = ax0; x <= ax1; x++) put(x, y, (x === ax0 || x === ax1 || y === ay0 || y === ay1) ? [46, 32, 24] : [30, 22, 20]);
+  // 희귀도 모서리: 금박·은박 삼각형
+  const foil = rarity === 'rare' ? [[232, 188, 80], [170, 124, 40]] : rarity === 'uncommon' ? [[200, 208, 220], [130, 138, 152]] : null;
+  if (foil) for (let y = 0; y < 6; y++) for (let x = 0; x < 6 - y; x++) { put(W - 1 - x - inR[y], y, x + y === 5 - 0 ? foil[1] : foil[0]); put(x + inL[H - 1 - y] , H - 1 - y - inB[x], x + y === 5 ? foil[1] : foil[0]); }
+  // 비용 금화 도장 (왼쪽 위)
+  const cx = 8, cy = 8, r = 7.2;
+  for (let y = 0; y < 17; y++) for (let x = 0; x < 17; x++) { const d = Math.hypot(x - cx, y - cy); if (d > r) continue;
+    put(x, y, d > r - 1.2 ? [110, 72, 24] : d > r - 2.2 ? [232, 188, 80] : (x - cx + y - cy < -3 ? [248, 220, 130] : x - cx + y - cy > 4 ? [176, 128, 44] : [216, 170, 70])); }
+  g.putImageData(id, 0, 0); frameMemo.set(k, c); return c;
+}
+export const CARD_INK = '#2e2016', CARD_INK_SOFT = '#5a4630';
+
+// ── 나무·놋쇠 판: 상태창·버튼·창 (도트 1칸 = 2px) ── kind: 'panel' | 'button' | 'hot' | 'gold'
+const panelMemo = new Map();
+export function woodPanel(w, h, kind = 'panel') {
+  const W = Math.max(8, Math.floor(w / 2)), H = Math.max(8, Math.floor(h / 2)), k = `${W}:${H}:${kind}`;
+  let c = panelMemo.get(k); if (c) return c;
+  c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); const id = g.createImageData(W, H), D = id.data;
+  const put = (x, y, col) => { const i = (y * W + x) * 4; D[i] = col[0]; D[i + 1] = col[1]; D[i + 2] = col[2]; D[i + 3] = 255; };
+  const wood = kind === 'hot' ? [[92, 60, 36], [74, 46, 28], [110, 74, 46]] : kind === 'gold' ? [[120, 84, 34], [96, 64, 24], [142, 104, 46]] : [[50, 36, 30], [40, 28, 24], [60, 44, 36]];
+  const brass = kind === 'gold' || kind === 'hot' ? [[240, 200, 110], [200, 150, 60], [120, 82, 30]] : [[196, 158, 88], [150, 112, 52], [84, 58, 26]];
+  let s = W * 31 + H; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const plank = 5; const seams = []; for (let y = 0; y < H; y += plank) seams.push(Math.floor(rnd() * W));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const bx = Math.min(x, W - 1 - x), by = Math.min(y, H - 1 - y), b = Math.min(bx, by);
+    if (b === 0) { put(x, y, [24, 16, 12]); continue; }
+    if (b === 1) { put(x, y, (x === 1 || y === 1) && !(x === W - 2 || y === H - 2) ? brass[0] : brass[2]); continue; }
+    if (b === 2) { put(x, y, brass[1]); continue; }
+    if (b === 3) { put(x, y, [20, 14, 12]); continue; }
+    const py = y % plank, sx = seams[Math.floor(y / plank)];
+    let col = py === plank - 1 ? wood[1] : py === 0 ? wood[2] : wood[0];
+    if (x === sx || x === (sx + Math.floor(W / 2)) % W) col = wood[1];
+    if (py === 2 && ((x * 7 + y * 3) % 11 === 0)) col = wood[1];
+    put(x, y, col);
+  }
+  // 모서리 리벳
+  for (const [x, y] of [[1, 1], [W - 3, 1], [1, H - 3], [W - 3, H - 3]]) { put(x, y, brass[0]); put(x + 1, y, brass[1]); put(x, y + 1, brass[1]); put(x + 1, y + 1, brass[2]); }
+  g.putImageData(id, 0, 0); panelMemo.set(k, c); return c;
+}
+export function drawPanel(ctx, x, y, w, h, kind) {
+  const c = woodPanel(w, h, kind); const ps = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(c, Math.round(x), Math.round(y), c.width * 2, c.height * 2); ctx.imageSmoothingEnabled = ps;
 }

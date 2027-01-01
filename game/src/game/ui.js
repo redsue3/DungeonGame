@@ -8,7 +8,7 @@ import { creatureFrames } from './art/creatures.js';
 import { sdLegacy } from './art/sd.js';
 const heroArt = (k) => (CLASSES[k] ? sdLegacy(k) : creatureFrames(k));
 import { illustImg } from './art/illust.js';
-import { drawCardScene, dotHero } from './art/dot.js';
+import { drawCardScene, dotHero, cardFrame, CARD_INK, CARD_INK_SOFT, DOT_ON, drawPanel } from './art/dot.js';
 // 초상화: 일러스트가 있으면 그 그림을 칸에 맞춰(발 기준) 그리고, 없으면 예전 그림
 function drawArt(ctx, k, fr, x, y, w, h) {
   const dh = dotHero(k);
@@ -29,6 +29,17 @@ function loadUnlocks() { try { return JSON.parse(localStorage.getItem(UNLOCK_KEY
 function saveUnlocks(a) { try { localStorage.setItem(UNLOCK_KEY, JSON.stringify(a)); } catch { /* 무시 */ } }
 
 const FONT = '"Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+// 도트 모드: 모든 글자를 갈무리로, 크기는 도트 칸이 맞는 배수로 맞춘다 (11칸 글꼴 → 12·24·36px, 9칸 → 10px)
+if (DOT_ON && typeof CanvasRenderingContext2D !== 'undefined') {
+  const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'font');
+  Object.defineProperty(CanvasRenderingContext2D.prototype, 'font', { configurable: true, get() { return d.get.call(this); }, set(v) {
+    const m = /^(.*?)([\d.]+)px\s+(.*)$/.exec(v);
+    if (m && /Malgun/.test(m[3])) { const px = +m[2]; const bold = /bold/.test(m[1]);
+      const sz = px < 11.5 ? 10 : px < 19 ? 12 : Math.round(px / 12) * 12; const fam = sz === 10 ? '"Galmuri9"' : '"Galmuri11"';
+      v = `${bold && sz !== 10 ? 'bold ' : ''}${sz}px ${fam}, ${m[3]}`; }
+    d.set.call(this, v); } });
+  if (document.fonts) ['12px "Galmuri11"', 'bold 12px "Galmuri11"', '10px "Galmuri9"'].forEach(f => document.fonts.load(f, '가나다'));
+}
 const TYPE_COL = { atk: ['#7a2a26', '#c8574a'], def: ['#23406e', '#4f86c8'], skill: ['#24553a', '#4aa56a'], curse: ['#3a1a4a', '#8a4ab8'] };
 const KEYDIR = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0], W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0],
   Numpad8: [0, -1], Numpad2: [0, 1], Numpad4: [-1, 0], Numpad6: [1, 0], Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1], Home: [-1, -1], PageUp: [1, -1], End: [-1, 1], PageDown: [1, 1] };
@@ -190,10 +201,14 @@ export class App {
     const g = this.game, p = g.player, c = g.combat, W = this.W, H = this.H; const C = CLASSES[g.run.cls];
     // 왼쪽 위: 초상 + 체력
     ctx.save();
-    rr(ctx, 12, 12, 360, 104, 10); ctx.fillStyle = 'rgba(14,10,18,0.82)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,220,160,0.25)'; ctx.stroke();
+    if (DOT_ON) drawPanel(ctx, 12, 12, 360, 104); else { rr(ctx, 12, 12, 360, 104, 10); ctx.fillStyle = 'rgba(14,10,18,0.82)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,220,160,0.25)'; ctx.stroke(); }
     const art = heroArt(g.run.cls); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; drawArt(ctx, g.run.cls, 'idle' + (Math.floor(this.view.time / 0.24) % 4), 10, 18, 88, 88); ctx.imageSmoothingEnabled = false;
     ctx.font = `bold 17px ${FONT}`; ctx.fillStyle = '#ffe6c0'; ctx.fillText(`${C.hero} · ${C.name}  Lv.${g.run.level}`, 100, 36);
-    const bw = 250; ctx.fillStyle = '#2a0e10'; ctx.fillRect(100, 46, bw, 18); ctx.fillStyle = '#d94040'; ctx.fillRect(100, 46, bw * Math.max(0, p.hp / p.maxHp), 18);
+    const bw = 250;
+    if (DOT_ON) { // 놋쇠 테 안의 핏빛 막대: 2px 칸으로 끊어 채움
+      ctx.fillStyle = '#18100c'; ctx.fillRect(98, 44, bw + 4, 22); ctx.fillStyle = '#9a7034'; ctx.fillRect(100, 46, bw, 18); ctx.fillStyle = '#2a0e10'; ctx.fillRect(102, 48, bw - 4, 14);
+      const fw = Math.floor((bw - 4) * Math.max(0, p.hp / p.maxHp) / 2) * 2; ctx.fillStyle = '#a02c2c'; ctx.fillRect(102, 48, fw, 14); ctx.fillStyle = '#d04a40'; ctx.fillRect(102, 48, fw, 8); ctx.fillStyle = '#f08070'; ctx.fillRect(102, 48, fw, 2);
+    } else { ctx.fillStyle = '#2a0e10'; ctx.fillRect(100, 46, bw, 18); ctx.fillStyle = '#d94040'; ctx.fillRect(100, 46, bw * Math.max(0, p.hp / p.maxHp), 18); }
     ctx.font = `bold 14px ${FONT}`; ctx.fillStyle = '#fff'; ctx.fillText(`체력 ${p.hp} / ${p.maxHp}`, 106, 60);
     if (p.block > 0) drawShield(ctx, 100 + bw + 2, 38, 34, p.block);
     { const xp = g.run.xp / g.xpToNext(); ctx.fillStyle = '#1a1430'; ctx.fillRect(100, 66, bw, 5); ctx.fillStyle = '#9a7aff'; ctx.fillRect(100, 66, bw * xp, 5); if (this.hit(100, 62, bw, 12)) this.tooltip(ctx, `레벨 ${g.run.level} · 경험치 ${g.run.xp}/${g.xpToNext()}\n레벨이 오르면 최대 체력 +4, 2레벨마다 카드 보상.\n지금 계층보다 레벨이 많이 높으면 얻는 경험치가 줄어든다.`); }
@@ -275,9 +290,9 @@ export class App {
     this._handUp = this.sel >= 0 || over; const yBase = this._handUp ? H - ch - 12 : handTop;
     // 기세: 작은 구슬 한 줄
     const cap = g.chargeCap; const nOrb = Math.max(cap, c.charge); const ox = 16, oy = H - 50; const pw = Math.max(122, 20 + nOrb * 28);
-    rr(ctx, ox - 6, oy - 26, pw, c.active ? 66 : 50, 10); ctx.fillStyle = 'rgba(14,10,18,0.72)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,200,120,0.25)'; ctx.lineWidth = 1; ctx.stroke();
+    if (DOT_ON) drawPanel(ctx, ox - 6, oy - 26, pw, c.active ? 66 : 50); else { rr(ctx, ox - 6, oy - 26, pw, c.active ? 66 : 50, 10); ctx.fillStyle = 'rgba(14,10,18,0.72)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,200,120,0.25)'; ctx.lineWidth = 1; ctx.stroke(); }
     ctx.textAlign = 'left'; ctx.font = `bold 12px ${FONT}`; ctx.fillStyle = '#ffd890'; ctx.fillText(`기세 ${c.charge}/${cap}`, ox + 2, oy - 10);
-    for (let i = 0; i < nOrb; i++) { const cx = ox + 12 + i * 28, cy = oy + 8; ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.fillStyle = i < c.charge ? '#ffb340' : '#3a2a20'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = i < c.charge ? '#fff0b0' : '#6a5040'; ctx.stroke(); if (i < c.charge) { ctx.beginPath(); ctx.arc(cx - 3, cy - 3, 3, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,220,0.8)'; ctx.fill(); } }
+    if (DOT_ON) { for (let i = 0; i < nOrb; i++) { const cx = ox + 2 + i * 28, cy = oy - 2; const on = i < c.charge; ctx.fillStyle = '#18100c'; ctx.fillRect(cx + 2, cy, 16, 20); ctx.fillRect(cx, cy + 2, 20, 16); ctx.fillStyle = on ? '#e0b44a' : '#3a2a20'; ctx.fillRect(cx + 2, cy + 2, 16, 16); ctx.fillStyle = on ? '#fadc80' : '#4a382a'; ctx.fillRect(cx + 4, cy + 4, 8, 4); ctx.fillStyle = on ? '#a07a26' : '#2a1e16'; ctx.fillRect(cx + 8, cy + 12, 8, 4); } } else { for (let i = 0; i < nOrb; i++) { const cx = ox + 12 + i * 28, cy = oy + 8; ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.fillStyle = i < c.charge ? '#ffb340' : '#3a2a20'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = i < c.charge ? '#fff0b0' : '#6a5040'; ctx.stroke(); if (i < c.charge) { ctx.beginPath(); ctx.arc(cx - 3, cy - 3, 3, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,220,0.8)'; ctx.fill(); } } }
     // 더미: 전투 중에만, 한 줄로 (마우스를 올리면 자세히)
     if (c.active) { ctx.font = `11px ${FONT}`; ctx.fillStyle = '#b8c0f0'; ctx.fillText(`뽑기 ${c.draw.length} · 버림 ${c.discard.length} · 소멸 ${c.exhaust.length}`, ox + 2, oy + 32);
       if (this.hit(ox - 6, oy - 26, pw, 66)) this.tooltip(ctx, [`뽑을 더미 ${c.draw.length}장${c.draw.length === 0 ? ' (다음 뽑기 때 버린 더미를 섞음)' : ''}`, `버린 더미 ${c.discard.length}장`, `소멸 ${c.exhaust.length}장 (이번 전투에서 사라짐)`, '기세: 턴마다 +1, 카드를 쓰면 줄어든다'].join('\n')); }
@@ -295,6 +310,7 @@ export class App {
   }
 
   drawCard(ctx, card, x, y, w, h, { playable = true, selected = false, key = null, dim = false } = {}) {
+    if (DOT_ON) return this.drawCardDot(ctx, card, x, y, w, h, { playable, selected, key, dim });
     const [c1, c2] = TYPE_COL[card.type] || TYPE_COL.skill; const g = this.game;
     ctx.save(); if (!playable || dim) ctx.globalAlpha = 0.6;
     rr(ctx, x, y, w, h, 10); const gr = ctx.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, c2); gr.addColorStop(1, c1); ctx.fillStyle = gr; ctx.fill();
@@ -313,9 +329,28 @@ export class App {
     ctx.restore(); ctx.textAlign = 'left';
   }
 
+  // 증서 카드 (그림 구상: 곳간 장부에서 찢은 양피지 + 금화 도장)
+  drawCardDot(ctx, card, x, y, w, h, { playable = true, selected = false, key = null, dim = false } = {}) {
+    const g = this.game; x = Math.round(x); y = Math.round(y);
+    ctx.save(); const off = !playable || dim;
+    if (selected) { ctx.fillStyle = '#f4d67a'; ctx.fillRect(x - 4, y - 4, w + 8, h + 8); ctx.fillStyle = '#1a120c'; ctx.fillRect(x - 2, y - 2, w + 4, h + 4); }
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(x + 4, y + 6, w, h);
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(cardFrame(card.type, card.rarity, w, h, (card.id || '').length), x, y, Math.floor(w / 2) * 2, Math.floor(h / 2) * 2);
+    drawCardScene(ctx, card.id, card, x + 8, y + 30, w - 16, 54);
+    ctx.textAlign = 'center'; ctx.font = `bold 15px ${FONT}`; ctx.fillStyle = '#4a2c0a'; ctx.fillText(card.cost, x + 17, y + 22); ctx.fillStyle = '#fff4d0'; ctx.fillText(card.cost, x + 16, y + 21);
+    ctx.font = `bold ${card.name.length > 4 || w < 120 ? 13 : 14}px ${FONT}`; ctx.fillStyle = '#1a0e0a'; ctx.fillText(card.name, x + w / 2 + 11, y + 19, w - 40); ctx.fillStyle = card.type === 'curse' ? '#e0c8f0' : '#fbf0dc'; ctx.fillText(card.name, x + w / 2 + 10, y + 18, w - 40);
+    const ink = card.type === 'curse' ? '#e8dcf0' : CARD_INK, soft = card.type === 'curse' ? '#b8a0c8' : CARD_INK_SOFT;
+    ctx.font = `12.5px ${FONT}`; ctx.fillStyle = ink; const lines = wrap(ctx, cardText(card, g?.player ? { status: g.player.status } : null), w - 18); const maxL = Math.max(1, Math.floor((h - 104 - 18) / 16) + 1); const narrow = w < 120;
+    lines.slice(0, maxL).forEach((l, i) => ctx.fillText(l, x + w / 2, y + 104 + i * 16));
+    if (lines.length < maxL) { ctx.font = `11px ${FONT}`; ctx.fillStyle = soft; ctx.fillText({ atk: '공격', def: '방어', skill: '기술', curse: '저주' }[card.type] + (narrow ? '' : card.rarity === 'rare' ? ' · 희귀' : card.cls ? ` · ${CLASSES[card.cls].name}` : ''), x + w / 2 - (narrow ? 12 : 0), y + h - 12); }
+    if (key) { ctx.font = `bold 12px ${FONT}`; ctx.fillStyle = soft; ctx.fillText(`[${key}]`, x + w - 18, y + h - 12); }
+    if (off) { ctx.fillStyle = 'rgba(20,14,18,0.5)'; ctx.fillRect(x, y, w, h); }
+    ctx.restore(); ctx.textAlign = 'left';
+  }
+
   // ───────── 큰 화면들 ─────────
   modal(ctx, title, w = 760, h = 420) { const x = this.W / 2 - w / 2, y = this.H / 2 - h / 2; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, this.W, this.H); rr(ctx, x, y, w, h, 14); ctx.fillStyle = 'rgba(20,14,24,0.97)'; ctx.fill(); ctx.strokeStyle = '#c8a060'; ctx.lineWidth = 2; ctx.stroke(); ctx.textAlign = 'center'; ctx.font = `bold 22px ${FONT}`; ctx.fillStyle = '#ffe6c0'; ctx.fillText(title, this.W / 2, y + 40); ctx.textAlign = 'left'; return { x, y, w, h }; }
-  button(ctx, x, y, w, h, label, fn, { primary = false } = {}) { const hov = this.hit(x, y, w, h); rr(ctx, x, y, w, h, 8); ctx.fillStyle = hov ? (primary ? '#c8862a' : '#4a3a5a') : (primary ? '#8a5a1a' : '#2e2438'); ctx.fill(); ctx.strokeStyle = '#d8b070'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.textAlign = 'center'; ctx.font = `bold 15px ${FONT}`; ctx.fillStyle = '#fff0d8'; ctx.fillText(label, x + w / 2, y + h / 2 + 5); ctx.textAlign = 'left'; this.buttons.push({ x, y, w, h, fn }); }
+  button(ctx, x, y, w, h, label, fn, { primary = false } = {}) { const hov = this.hit(x, y, w, h); if (DOT_ON) { drawPanel(ctx, x, y, w, h, primary ? (hov ? 'gold' : 'hot') : (hov ? 'hot' : 'panel')); ctx.textAlign = 'center'; ctx.font = `bold 15px ${FONT}`; ctx.fillStyle = '#1a0e08'; ctx.fillText(label, x + w / 2 + 1, y + h / 2 + 6); ctx.fillStyle = '#fff0d0'; ctx.fillText(label, x + w / 2, y + h / 2 + 5); ctx.textAlign = 'left'; this.buttons.push({ x, y, w, h, fn }); return; } rr(ctx, x, y, w, h, 8); ctx.fillStyle = hov ? (primary ? '#c8862a' : '#4a3a5a') : (primary ? '#8a5a1a' : '#2e2438'); ctx.fill(); ctx.strokeStyle = '#d8b070'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.textAlign = 'center'; ctx.font = `bold 15px ${FONT}`; ctx.fillStyle = '#fff0d8'; ctx.fillText(label, x + w / 2, y + h / 2 + 5); ctx.textAlign = 'left'; this.buttons.push({ x, y, w, h, fn }); }
 
   drawReward(ctx) {
     const g = this.game, R = g.pendingReward;

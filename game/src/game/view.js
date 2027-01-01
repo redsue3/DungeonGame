@@ -383,17 +383,17 @@ export class WorldView {
     if (this.light.width !== lw || this.light.height !== lh) { this.light.width = lw; this.light.height = lh; }
     const img = this.lctx.createImageData(lw, lh); const d = img.data;
     const srcs = [];
-    const pv = this.V(g.player); srcs.push([pv.x / S, pv.y / S, 5.5, [255, 236, 200], 0.9]);
+    const pv = this.V(g.player); srcs.push(DOT_ON ? [pv.x / S, pv.y / S, 4.5, [255, 214, 160], 0.85] : [pv.x / S, pv.y / S, 5.5, [255, 236, 200], 0.9]);
     const fl = (k) => 0.85 + Math.sin(this.time * 9 + k * 3.1) * 0.07 + Math.sin(this.time * 23 + k) * 0.05;
-    g.torches.forEach(([tx, ty], k) => srcs.push([tx, ty + 0.6, 5, P.light, 1.0 * fl(k)]));
+    g.torches.forEach(([tx, ty], k) => srcs.push([tx, ty + 0.6, DOT_ON ? 6.5 : 5, P.light, (DOT_ON ? 1.25 : 1.0) * fl(k)]));
     for (const e of g.enemies) if (e.alive && g.isVisible(e.x, e.y) && (e.rare || e.boss || ['shadow_witch', 'wraith', 'ash_wraith', 'necromancer', 'witch_queen', 'demon_lord'].includes(e.type))) srcs.push([e.x, e.y, 3, e.boss ? [255, 90, 80] : [255, 200, 120], 0.6]);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const i = y * L.W + x, o = ((y - y0) * lw + (x - x0)) * 4;
       if (!g.seen[i]) { d[o + 3] = 255; continue; }
       let r, gg, b;
       if (g.visible[i]) {
-        r = gg = b = P.ambient + 0.12;
-        for (const [sx, sy, rad, col, inten] of srcs) { const dd = Math.hypot(x - sx, y - sy); if (dd > rad) continue; const k = (1 - dd / rad) * inten; r += k * col[0] / 255; gg += k * col[1] / 255; b += k * col[2] / 255; }
+        if (DOT_ON) { const a = P.ambient * 0.62; r = a * 0.78; gg = a * 0.86; b = a * 1.12; } else r = gg = b = P.ambient + 0.12;
+        for (const [sx, sy, rad, col, inten] of srcs) { const dd = Math.hypot(x - sx, y - sy); if (dd > rad) continue; let k = (1 - dd / rad) * inten; if (DOT_ON) k = Math.round(k * 6) / 6; r += k * col[0] / 255; gg += k * col[1] / 255; b += k * col[2] / 255; }
         r = Math.min(1.25, r); gg = Math.min(1.2, gg); b = Math.min(1.2, b);
       } else { r = 0.22; gg = 0.23; b = 0.32; }
       d[o] = Math.min(255, r * 205); d[o + 1] = Math.min(255, gg * 205); d[o + 2] = Math.min(255, b * 205); d[o + 3] = 255;

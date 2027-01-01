@@ -234,7 +234,12 @@ function paint(lvl, r) {
     // 수풀은 없앴다 (2026-12-30): 시야를 가리는 칸 없이 그냥 걸어 다니는 바닥만 남긴다
     if (false && r.chance(tier.grass)) { const ox = r.float() * 50, oy = r.float() * 50; for (const [x, y] of cells) if (tiles[I(x, y)] === T.FLOOR && noise(x * 0.4 + ox, y * 0.4 + oy, seed + 7) > 0.55) tiles[I(x, y)] = T.GRASS; }
     // 장식(지나갈 수 있음): 1 뼈, 2 잔해, 3 촛대/수정, 4 금화 더미, 5 이끼
-    for (const [x, y] of cells) if (tiles[I(x, y)] === T.FLOOR && r.chance(0.07)) deco[I(x, y)] = r.int(1, 5);
+    // 소품은 한 방에 한두 종류를 모아 '무슨 일이 있었는지' 보이게 (흩뿌리지 않음)
+    const kinds = [r.int(1, 5), r.int(1, 5)];
+    for (const [x, y] of cells) if (tiles[I(x, y)] === T.FLOOR && !nearDoor(x, y) && r.chance(0.06)) {
+      const k = kinds[r.int(0, 1)]; deco[I(x, y)] = k;
+      for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0]]) { const nx = x + dx, ny = y + dy; if (r.chance(0.35) && tiles[I(nx, ny)] === T.FLOOR && !deco[I(nx, ny)]) deco[I(nx, ny)] = k; }
+    }
   }
   // 통로에도 가끔 물과 이끼
   for (const cor of lvl.corridors) for (const [x, y] of cor.cells) if (r.chance(tier.water * 0.15) && tiles[I(x, y)] === T.FLOOR) tiles[I(x, y)] = T.WATER;
