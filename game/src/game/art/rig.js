@@ -3,7 +3,7 @@
 // 뼈를 돌리거나 옮겨 꼭짓점을 움직인다. 변형은 도트 해상도의 작은 캔버스에 그리고
 // 정수 배율로 키워서 도트 칸이 흐려지지 않게 한다. 시간은 12fps 로 끊어 도트 애니메이션처럼.
 
-const GX = 10, GY = 22;   // 격자 칸 수
+let GX = 10, GY = 22;   // 격자 칸 수 (Rig 마다 바꿀 수 있음)
 
 // rig 정의(그림 좌표를 0~1 로): pivots 와 영역(rect: [x0,y0,x1,y1]) — 영역 가장자리는 soft 만큼 부드럽게
 function soft(x, y, r, s) {
@@ -12,11 +12,13 @@ function soft(x, y, r, s) {
 }
 
 export class Rig {
-  constructor(img, def) {
-    this.img = img; this.def = def; this.w = img.naturalWidth; this.h = img.naturalHeight;
-    this.cv = document.createElement('canvas'); this.cv.width = this.w + 16; this.cv.height = this.h + 8;
-    this.g = this.cv.getContext('2d'); this.g.imageSmoothingEnabled = false;
-    this.pad = 8;
+  // opt.pixel: 도트 그림이면 true (반투명 가장자리를 자르고 부드럽게 하지 않음). 일러스트면 false.
+  constructor(img, def, opt = {}) {
+    this.img = img; this.def = def; this.w = img.naturalWidth; this.h = img.naturalHeight; this.pixel = opt.pixel ?? true;
+    this.gx = opt.grid?.[0] ?? 10; this.gy = opt.grid?.[1] ?? 22; GX = this.gx; GY = this.gy;
+    this.pad = this.pixel ? 8 : Math.round(this.w * 0.15);
+    this.cv = document.createElement('canvas'); this.cv.width = this.w + this.pad * 2; this.cv.height = this.h + this.pad;
+    this.g = this.cv.getContext('2d'); this.g.imageSmoothingEnabled = !this.pixel;
     // 꼭짓점과 가중치
     const V = [];
     for (let j = 0; j <= GY; j++) for (let i = 0; i <= GX; i++) {
@@ -48,6 +50,7 @@ export class Rig {
     return out;
   }
   render(pose) {
+    GX = this.gx; GY = this.gy;
     const g = this.g, pad = this.pad, W = this.w, H = this.h, img = this.img; const Q = this.apply(pose);
     g.clearRect(0, 0, this.cv.width, this.cv.height);
     const tri = (a, b, c) => {
@@ -57,8 +60,8 @@ export class Rig {
       const m11 = ((x1 - x0) * (v2 - v0) - (x2 - x0) * (v1 - v0)) / den, m12 = ((y1 - y0) * (v2 - v0) - (y2 - y0) * (v1 - v0)) / den;
       const m21 = ((x2 - x0) * (u1 - u0) - (x1 - x0) * (u2 - u0)) / den, m22 = ((y2 - y0) * (u1 - u0) - (y1 - y0) * (u2 - u0)) / den;
       const dx = x0 - m11 * u0 - m21 * v0, dy = y0 - m12 * u0 - m22 * v0;
-      // 삼각형을 0.6칸 부풀려 틈이 안 보이게
-      const cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3; const grow = (x, y) => { const l = Math.hypot(x - cx, y - cy) || 1; return [x + (x - cx) / l * 0.6, y + (y - cy) / l * 0.6]; };
+      // 삼각형을 조금 부풀려 틈이 안 보이게
+      const cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3; const grow = (x, y) => { const l = Math.hypot(x - cx, y - cy) || 1; const gw = this.pixel ? 0.6 : 0.8; return [x + (x - cx) / l * gw, y + (y - cy) / l * gw]; };
       const [a0, b0] = grow(x0, y0), [a1, b1] = grow(x1, y1), [a2, b2] = grow(x2, y2);
       g.save(); g.beginPath(); g.moveTo(a0 + pad, b0 + pad); g.lineTo(a1 + pad, b1 + pad); g.lineTo(a2 + pad, b2 + pad); g.closePath(); g.clip();
       g.setTransform(m11, m12, m21, m22, dx + pad, dy + pad); g.drawImage(img, 0, 0); g.restore();
@@ -67,9 +70,9 @@ export class Rig {
       const a = j * (GX + 1) + i, b = a + 1, c = a + GX + 1, d = c + 1; tri(a, b, c); tri(b, d, c);
     }
     // 도트 정리: 반투명 가장자리는 잘라 칸이 또렷하게
-    const id = g.getImageData(0, 0, this.cv.width, this.cv.height), D = id.data;
-    for (let i = 3; i < D.length; i += 4) D[i] = D[i] < 110 ? 0 : 255;
-    g.putImageData(id, 0, 0);
+    if (this.pixel) { const id = g.getImageData(0, 0, this.cv.width, this.cv.height), D = id.data;
+      for (let i = 3; i < D.length; i += 4) D[i] = D[i] < 110 ? 0 : 255;
+      g.putImageData(id, 0, 0); }
     return this.cv;
   }
 }

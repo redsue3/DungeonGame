@@ -11,7 +11,8 @@
     "test": "node tools/test-levelgen.mjs",
     "sim": "node tools/sim.mjs 4",
     "app": "electron .",
-    "build:exe": "electron-packager . GoldenVault --platform=win32 --arch=x64 --out=dist --overwrite --asar --ignore=^/dist --ignore=^/tools --ignore=^/node_modules/\\.cache"
+    "build:exe": "electron-packager . GoldenVault --platform=win32 --arch=x64 --out=dist --overwrite --asar --ignore=^/dist --ignore=^/tools --ignore=^/node_modules/\\.cache --ignore=^/editor --ignore=motion-editor\\.cmd",
+    "editor": "node tools/serve.mjs 5173"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

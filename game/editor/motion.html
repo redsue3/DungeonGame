@@ -1,0 +1,1379 @@
+<file path="editor/motion.html">
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>2D 메시 리그 모션 에디터</title>
+  <style>
+    :root {
+      --bg: #1a1620;
+      --panel: #231f2c;
+      --panel-hover: #2d2738;
+      --border: #3b334a;
+      --text: #e0dbe8;
+      --text-dim: #9b91ad;
+      --accent: #7c5cbf;
+      --accent-hover: #9172d1;
+      --danger: #b84a4a;
+      --success: #4a9b5c;
+      --selected: #b892ff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; user-select: none; }
+    body { background: var(--bg); color: var(--text); width: 100vw; height: 100vh; overflow: hidden; display: flex; flex-direction: column; font-size: 13px; }
+
+    /* 상단바 */
+    #topbar { height: 46px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 12px; gap: 10px; flex-shrink: 0; }
+    #topbar select, #topbar button, #topbar input { background: var(--bg); color: var(--text); border: 1px solid var(--border); padding: 4px 8px; border-radius: 4px; font-size: 12px; outline: none; cursor: pointer; }
+    #topbar button:hover, #topbar select:hover { background: var(--panel-hover); border-color: var(--accent); }
+    #topbar button.primary { background: var(--accent); border-color: var(--accent); }
+    #topbar button.primary:hover { background: var(--accent-hover); }
+    .sep { width: 1px; height: 24px; background: var(--border); margin: 0 4px; }
+    #dirty-mark { color: #e6b450; font-weight: bold; font-size: 11px; }
+
+    /* 메인 레이아웃 */
+    #main { flex: 1; display: flex; overflow: hidden; }
+    
+    /* 패널 공통 */
+    .panel { background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; width: 260px; flex-shrink: 0; overflow: hidden; }
+    .panel.right { border-right: none; border-left: 1px solid var(--border); width: 280px; }
+    .panel-header { padding: 10px 12px; font-weight: bold; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.1); }
+    .panel-body { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+    
+    /* 폼 요소 */
+    .row { display: flex; gap: 6px; align-items: center; }
+    .row label { width: 70px; color: var(--text-dim); font-size: 11px; }
+    .row input[type="text"], .row input[type="number"], .row select { flex: 1; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 3px 6px; border-radius: 3px; font-size: 12px; }
+    .row input[type="range"] { flex: 1; accent-color: var(--accent); }
+    .row span.val { width: 35px; text-align: right; font-size: 11px; color: var(--text-dim); }
+    
+    /* 리스트 스타일 */
+    .list-box { border: 1px solid var(--border); background: var(--bg); border-radius: 4px; max-height: 140px; overflow-y: auto; display: flex; flex-direction: column; }
+    .list-item { padding: 5px 8px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.03); }
+    .list-item:hover { background: var(--panel-hover); }
+    .list-item.selected { background: var(--accent); color: #fff; }
+
+    /* 중앙 캔버스 영역 */
+    #center { flex: 1; display: flex; flex-direction: column; position: relative; overflow: hidden; background: #141118; }
+    #toolbar-canvas { position: absolute; top: 10px; left: 10px; z-index: 10; display: flex; gap: 6px; background: rgba(26, 22, 32, 0.85); padding: 6px; border-radius: 6px; border: 1px solid var(--border); backdrop-filter: blur(4px); }
+    #toolbar-canvas label { display: flex; align-items: center; gap: 4px; color: var(--text); font-size: 11px; cursor: pointer; }
+    #canvas-wrap { flex: 1; position: relative; overflow: hidden; display: flex; justify-content: center; align-items: center; }
+    canvas { display: block; image-rendering: pixelated; }
+
+    /* 하단 타임라인 */
+    #timeline { height: 160px; background: var(--panel); border-top: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+    #timeline-toolbar { height: 36px; border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 12px; gap: 10px; }
+    #timeline-toolbar button { background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 3px 8px; border-radius: 3px; cursor: pointer; }
+    #timeline-toolbar button:hover { background: var(--panel-hover); }
+    #timeline-body { flex: 1; display: flex; position: relative; overflow: hidden; }
+    #track-names { width: 120px; background: #1f1b26; border-right: 1px solid var(--border); overflow-y: auto; overflow-x: hidden; flex-shrink: 0; }
+    .track-name-item { height: 24px; padding: 0 8px; display: flex; align-items: center; font-size: 11px; border-bottom: 1px solid rgba(255,255,255,0.02); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .track-name-item:hover { background: var(--panel-hover); }
+    .track-name-item.selected { color: var(--selected); font-weight: bold; }
+    
+    #track-lanes { flex: 1; position: relative; overflow-x: auto; overflow-y: auto; background: #16131c; }
+    .track-lane { height: 24px; position: relative; border-bottom: 1px solid rgba(255,255,255,0.02); }
+    .track-lane:hover { background: rgba(255,255,255,0.01); }
+    .key-diamond { position: absolute; width: 10px; height: 10px; background: var(--text-dim); transform: translate(-50%, 7px) rotate(45deg); cursor: pointer; z-index: 2; }
+    .key-diamond:hover { background: var(--accent-hover); transform: translate(-50%, 7px) rotate(45deg) scale(1.3); }
+    .key-diamond.selected { background: var(--selected); box-shadow: 0 0 4px var(--selected); }
+    
+    #time-ruler { height: 20px; background: #1b1722; border-bottom: 1px solid var(--border); position: relative; cursor: pointer; }
+    #playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #e74c3c; z-index: 10; pointer-events: none; }
+    #playhead::before { content: ''; position: absolute; top: 0; left: -4px; border: 5px solid transparent; border-top-color: #e74c3c; border-bottom: 0; }
+
+    /* 상태바 */
+    #statusbar { height: 24px; background: #141118; border-top: 1px solid var(--border); display: flex; align-items: center; padding: 0 10px; font-size: 11px; color: var(--text-dim); justify-content: space-between; flex-shrink: 0; }
+
+    /* 버튼 그룹 및 유틸 */
+    .btn { background: var(--bg); color: var(--text); border: 1px solid var(--border); padding: 4px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; text-align: center; }
+    .btn:hover { background: var(--panel-hover); border-color: var(--accent); }
+    .btn.danger { color: #ff8080; border-color: #5c2c2c; }
+    .btn.danger:hover { background: #3d1c1c; }
+    .group { display: flex; gap: 4px; }
+  </style>
+</head>
+<body>
+
+  <!-- 상단바 -->
+  <div id="topbar">
+    <label>캐릭터: <select id="char-select"></select></label>
+    <label>동작: <select id="clip-select"></select></label>
+    <button id="btn-add-clip">새 동작</button>
+    <button id="btn-rename-clip">동작 이름 바꾸기</button>
+    <button id="btn-del-clip" class="danger">동작 지우기</button>
+    <div class="sep"></div>
+    <button id="btn-undo">되돌리기 (Ctrl+Z)</button>
+    <button id="btn-save" class="primary">저장 (Ctrl+S)</button>
+    <button id="btn-download">JSON 내려받기</button>
+    <div class="sep"></div>
+    <span id="dirty-mark"></span>
+  </div>
+
+  <!-- 메인 영역 -->
+  <div id="main">
+    <!-- 왼쪽 패널: 뼈 및 메시 설정 -->
+    <div class="panel">
+      <div class="panel-header">
+        <span>뼈 및 메시 설정</span>
+      </div>
+      <div class="panel-body">
+        <div class="row">
+          <label>격자 GX, GY</label>
+          <input type="number" id="grid-gx" min="2" max="40" style="width:45px">
+          <input type="number" id="grid-gy" min="2" max="40" style="width:45px">
+          <button id="btn-apply-grid" class="btn" style="flex:1">적용</button>
+        </div>
+        <hr style="border-color:var(--border)">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11px; font-weight:bold; color:var(--text-dim)">뼈 목록</span>
+          <div class="group">
+            <button id="btn-add-bone" class="btn">뼈 추가</button>
+            <button id="btn-rename-bone" class="btn">이름</button>
+            <button id="btn-del-bone" class="btn danger">삭제</button>
+          </div>
+        </div>
+        <div id="bone-list" class="list-box" style="height:110px"></div>
+
+        <div id="bone-prop-wrap" style="display:flex; flex-direction:column; gap:8px; border-top:1px solid var(--border); padding-top:8px;">
+          <span style="font-size:11px; font-weight:bold; color:var(--text-dim)">선택된 뼈 영향력 설정</span>
+          <div class="row">
+            <label>소프트(soft)</label>
+            <input type="range" id="bone-soft" min="0" max="0.3" step="0.01">
+            <span class="val" id="val-soft">0.06</span>
+          </div>
+          <div class="row">
+            <label>가중치(weight)</label>
+            <input type="range" id="bone-weight" min="0" max="1.5" step="0.05">
+            <span class="val" id="val-weight">1.0</span>
+          </div>
+          <div class="row">
+            <label>감쇠(falloff)</label>
+            <input type="range" id="bone-falloff" min="0" max="1" step="0.05">
+            <span class="val" id="val-falloff">0</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+            <span style="font-size:11px; color:var(--text-dim)">영역 (Rects)</span>
+            <div class="group">
+              <button id="btn-add-rect" class="btn">영역 추가</button>
+              <button id="btn-del-rect" class="btn danger">영역 삭제</button>
+            </div>
+          </div>
+          <div id="rect-list" class="list-box" style="height:70px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 중앙 캔버스 영역 -->
+    <div id="center">
+      <div id="toolbar-canvas">
+        <button id="btn-mode-toggle" class="btn primary">뼈 편집 모드</button>
+        <div class="sep"></div>
+        <label><input type="checkbox" id="chk-mesh" checked> 메시 보기</label>
+        <label><input type="checkbox" id="chk-bones" checked> 뼈 보기</label>
+        <label><input type="checkbox" id="chk-weight"> 가중치 보기</label>
+        <div class="sep"></div>
+        <button id="btn-reset-view" class="btn">화면 맞춤</button>
+      </div>
+      <div id="canvas-wrap">
+        <canvas id="view-canvas"></canvas>
+      </div>
+    </div>
+
+    <!-- 오른쪽 패널: 포즈 편집 -->
+    <div class="panel right">
+      <div class="panel-header">
+        <span>현재 포즈 편집 (키프레임)</span>
+      </div>
+      <div class="panel-body">
+        <div style="font-size:11px; color:var(--text-dim);">선택된 뼈: <strong id="lbl-selected-bone" style="color:var(--selected)">없음</strong></div>
+        
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:4px;">
+          <div class="row">
+            <label>회전(rot)</label>
+            <input type="range" id="pose-rot" min="-60" max="60" step="0.5" value="0">
+            <input type="number" id="num-rot" style="width:50px" step="0.5" value="0">
+          </div>
+          <div class="row">
+            <label>가로이동(dx)</label>
+            <input type="range" id="pose-dx" min="-50" max="50" step="1" value="0">
+            <input type="number" id="num-dx" style="width:50px" step="1" value="0">
+          </div>
+          <div class="row">
+            <label>세로이동(dy)</label>
+            <input type="range" id="pose-dy" min="-50" max="50" step="1" value="0">
+            <input type="number" id="num-dy" style="width:50px" step="1" value="0">
+          </div>
+          <div class="row">
+            <label>세로배율(sy)</label>
+            <input type="range" id="pose-sy" min="0.7" max="1.3" step="0.005" value="1">
+            <input type="number" id="num-sy" style="width:50px" step="0.005" value="1">
+          </div>
+          <div class="row">
+            <label>기울기(shear)</label>
+            <input type="range" id="pose-shear" min="-40" max="40" step="0.5" value="0">
+            <input type="number" id="num-shear" style="width:50px" step="0.5" value="0">
+          </div>
+        </div>
+
+        <div style="display:flex; gap:6px; margin-top:6px;">
+          <button id="btn-add-key" class="btn primary" style="flex:1">키 찍기</button>
+          <button id="btn-del-key" class="btn danger" style="flex:1">키 지우기</button>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button id="btn-copy-key" class="btn" style="flex:1">키 복사</button>
+          <button id="btn-paste-key" class="btn" style="flex:1">붙여넣기</button>
+        </div>
+
+        <hr style="border-color:var(--border); margin-top:4px;">
+        <button id="btn-reset-all-keys" class="btn danger">모든 뼈 키 0초로 초기화</button>
+        
+        <div style="margin-top:auto; font-size:11px; color:var(--text-dim); line-height:1.4;">
+          <strong>조작 안내:</strong><br>
+          • <b>뼈 편집 모드:</b> 캔버스에서 피벗이나 영역 드래그<br>
+          • <b>포즈 편집 모드:</b> 좌측 드래그로 회전, Shift+드래그로 이동<br>
+          • <b>화면 조작:</b> 마우스 휠 줌, 스페이스+드래그 팬
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 하단 타임라인 -->
+  <div id="timeline">
+    <div id="timeline-toolbar">
+      <button id="btn-play">▶ 재생</button>
+      <span id="lbl-time" style="font-family:monospace; width:65px">0.00 / 1.00s</span>
+      <label>동작 길이(초): <input type="number" id="input-dur" min="0.1" max="10" step="0.1" value="1.0" style="width:55px"></label>
+      <label><input type="checkbox" id="chk-loop" checked> 루프</label>
+      <label>속도: <select id="sel-speed" style="width:65px">
+        <option value="0.25">0.25x</option>
+        <option value="0.5">0.5x</option>
+        <option value="1" selected>1.0x</option>
+        <option value="2">2.0x</option>
+      </select></label>
+    </div>
+    <div id="time-ruler">
+      <div id="playhead"></div>
+    </div>
+    <div id="timeline-body">
+      <div id="track-names"></div>
+      <div id="track-lanes">
+        <div id="lane-playhead-line" style="position:absolute; top:0; bottom:0; width:2px; background:#e74c3c; z-index:5; pointer-events:none;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 상태바 -->
+  <div id="statusbar">
+    <span id="status-hint">준비 완료</span>
+    <span id="status-dirty" style="color:#e6b450"></span>
+  </div>
+
+  <!-- 모듈 스크립트 로드 및 에디터 로직 -->
+  <script type="module">
+    import { Rig } from '../src/game/art/rig.js';
+    import { samplePose, sampleTrack, PROPS, DEFAULT } from '../src/game/art/motion.js';
+
+    // 전역 상태
+    let motionData = null;
+    let currentChar = null;
+    let currentClipName = null;
+    let currentBone = null;
+    let currentRectIdx = 0;
+    let currentTime = 0;
+    let isPlaying = false;
+    let playbackSpeed = 1;
+    let lastFrameTime = 0;
+
+    let rigInstance = null;
+    let loadedImage = null;
+    let loadedImgSrc = '';
+
+    let isBoneEditMode = true; // true: 뼈/영역 기하학 편집, false: 포즈(키프레임) 편집
+    let showMesh = true;
+    let showBones = true;
+    let showWeight = false;
+
+    // 뷰포트 상태
+    let viewZoom = 1;
+    let viewPanX = 0;
+    let viewPanY = 0;
+    let isPanning = false;
+    let panStartX = 0, panStartY = 0;
+
+    // 상호작용 드래그 상태
+    let draggingItem = null; // 'pivot', 'rect_body', 'rect_corner', 'pose_rotate' 등
+    let dragStartMouse = {x:0, y:0};
+    let dragStartVal = null;
+
+    // 클립보드 (키 복사)
+    let copiedKeyData = null;
+
+    // Undo 스택 (최대 50개)
+    let undoStack = [];
+    let isDirty = false;
+
+    // 타임라인 스케일 (픽셀 / 초)
+    const TIMELINE_SCALE = 150;
+
+    // DOM 요소 캐시
+    const $ = id => document.getElementById(id);
+    const charSelect = $('char-select');
+    const clipSelect = $('clip-select');
+    const boneList = $('bone-list');
+    const rectList = $('rect-list');
+    const viewCanvas = $('view-canvas');
+    const ctx = viewCanvas.getContext('2d');
+    const canvasWrap = $('canvas-wrap');
+    const dirtyMark = $('dirty-mark');
+    const statusHint = $('status-hint');
+    const statusDirty = $('status-dirty');
+
+    // 초기화 및 데이터 로드
+    async function init() {
+      try {
+        const res = await fetch('../assets/anim/motions.json', { cache: 'no-store' });
+        motionData = await res.json();
+      } catch (e) {
+        alert('motions.json 로드 실패: ' + e.message);
+        motionData = { version: 1, chars: {} };
+      }
+
+      buildCharSelect();
+      setupEvents();
+      pushUndoSnapshot(); setDirty(false);
+      requestAnimationFrame(mainLoop);
+    }
+
+    function pushUndoSnapshot() {
+      if (undoStack.length >= 50) undoStack.shift();
+      undoStack.push(JSON.stringify(motionData));
+      setDirty(true);
+    }
+
+    function setDirty(val) {
+      isDirty = val;
+      dirtyMark.textContent = isDirty ? '(저장 안 됨)' : '';
+      statusDirty.textContent = isDirty ? '저장되지 않은 변경사항이 있습니다.' : '';
+    }
+
+    function buildCharSelect() {
+      charSelect.innerHTML = '';
+      const chars = Object.keys(motionData.chars || {});
+      if (chars.length === 0) return;
+      for (const c of chars) {
+        const opt = document.createElement('option');
+        opt.value = c; opt.textContent = c;
+        charSelect.appendChild(opt);
+      }
+      currentChar = chars[0];
+      charSelect.value = currentChar;
+      onCharChange();
+    }
+
+    function onCharChange() {
+      currentChar = charSelect.value;
+      const charDef = motionData.chars[currentChar];
+      if (!charDef) return;
+
+      // 클립 목록 구성
+      clipSelect.innerHTML = '';
+      const clips = Object.keys(charDef.clips || {});
+      for (const cl of clips) {
+        const opt = document.createElement('option');
+        opt.value = cl; opt.textContent = cl;
+        clipSelect.appendChild(opt);
+      }
+      currentClipName = clips[0] || 'idle';
+      clipSelect.value = currentClipName;
+
+      // 격자 입력 설정
+      const grid = charDef.grid || [10, 22];
+      $('grid-gx').value = grid[0];
+      $('grid-gy').value = grid[1];
+
+      loadCharImage(charDef.img);
+      updateBoneList();
+      updateTimelineClips();
+      resetView();
+    }
+
+    function loadCharImage(imgPath) {
+      const fullSrc = '../' + imgPath;
+      if (loadedImgSrc === fullSrc && loadedImage && loadedImage.complete) {
+        rebuildRig();
+        return;
+      }
+      loadedImgSrc = fullSrc;
+      loadedImage = new Image();
+      loadedImage.src = fullSrc;
+      loadedImage.onload = () => {
+        rebuildRig();
+        resetView();
+      };
+    }
+
+    function rebuildRig() {
+      if (!loadedImage || !loadedImage.complete || !loadedImage.naturalWidth) return;
+      const charDef = motionData.chars[currentChar];
+      const grid = charDef.grid || [10, 22];
+      try {
+        rigInstance = new Rig(loadedImage, { bones: charDef.bones }, { pixel: false, grid: grid });
+      } catch (e) {
+        console.error('Rig 생성 실패:', e);
+      }
+    }
+
+    function updateBoneList() {
+      boneList.innerHTML = '';
+      const charDef = motionData.chars[currentChar];
+      if (!charDef || !charDef.bones) return;
+      const bones = Object.keys(charDef.bones);
+      if (!currentBone || !charDef.bones[currentBone]) {
+        currentBone = bones[0] || null;
+      }
+
+      for (const bName of bones) {
+        const item = document.createElement('div');
+        item.className = 'list-item' + (bName === currentBone ? ' selected' : '');
+        item.textContent = bName;
+        item.onclick = () => {
+          currentBone = bName;
+          currentRectIdx = 0;
+          updateBoneList();
+          updateBoneProperties();
+          updatePoseUI();
+        };
+        boneList.appendChild(item);
+      }
+      updateBoneProperties();
+      updateTimelineTracks();
+    }
+
+    function updateBoneProperties() {
+      const charDef = motionData.chars[currentChar];
+      if (!charDef || !currentBone || !charDef.bones[currentBone]) {
+        $('bone-prop-wrap').style.display = 'none';
+        $('lbl-selected-bone').textContent = '없음';
+        return;
+      }
+      $('bone-prop-wrap').style.display = 'flex';
+      $('lbl-selected-bone').textContent = currentBone;
+
+      const b = charDef.bones[currentBone];
+      $('bone-soft').value = b.soft ?? 0.06;
+      $('val-soft').textContent = (b.soft ?? 0.06).toFixed(2);
+      $('bone-weight').value = b.weight ?? 1.0;
+      $('val-weight').textContent = (b.weight ?? 1.0).toFixed(2);
+      $('bone-falloff').value = b.falloff ?? 0;
+      $('val-falloff').textContent = (b.falloff ?? 0).toFixed(2);
+
+      // 영역 리스트
+      rectList.innerHTML = '';
+      const rects = b.rects || [];
+      if (currentRectIdx >= rects.length) currentRectIdx = Math.max(0, rects.length - 1);
+      
+      for (let i = 0; i < rects.length; i++) {
+        const r = rects[i];
+        const item = document.createElement('div');
+        item.className = 'list-item' + (i === currentRectIdx ? ' selected' : '');
+        item.textContent = `영역 ${i+1}: [${r.map(v=>v.toFixed(2)).join(', ')}]`;
+        item.onclick = () => {
+          currentRectIdx = i;
+          updateBoneProperties();
+        };
+        rectList.appendChild(item);
+      }
+      updatePoseUI();
+    }
+
+    function updatePoseUI() {
+      const charDef = motionData.chars[currentChar];
+      if (!charDef || !currentClipName || !currentBone) return;
+      const clip = charDef.clips[currentClipName];
+      const poseVal = sampleTrack(clip?.keys?.[currentBone], currentTime, clip?.dur || 1, clip?.loop !== false) || DEFAULT;
+
+      setPoseInputVal('rot', poseVal.rot);
+      setPoseInputVal('dx', poseVal.dx);
+      setPoseInputVal('dy', poseVal.dy);
+      setPoseInputVal('sy', poseVal.sy);
+      setPoseInputVal('shear', poseVal.shear);
+    }
+
+    function setPoseInputVal(prop, val) {
+      const range = $(`pose-${prop}`);
+      const num = $(`num-${prop}`);
+      if (range) range.value = val;
+      if (num) num.value = Number(val).toFixed(prop === 'sy' ? 3 : 1);
+    }
+
+    function updateTimelineClips() {
+      const charDef = motionData.chars[currentChar];
+      if (!charDef || !charDef.clips) return;
+      clipSelect.innerHTML = '';
+      for (const cl of Object.keys(charDef.clips)) {
+        const opt = document.createElement('option');
+        opt.value = cl; opt.textContent = cl;
+        clipSelect.appendChild(opt);
+      }
+      clipSelect.value = currentClipName;
+      const clip = charDef.clips[currentClipName];
+      if (clip) {
+        $('input-dur').value = clip.dur || 1;
+        $('chk-loop').checked = clip.loop !== false;
+      }
+      updateTimelineTracks();
+    }
+
+    function updateTimelineTracks() {
+      const trackNames = $('track-names');
+      const trackLanes = $('track-lanes');
+      trackNames.innerHTML = '';
+      
+      // 기존 레인 요소 모두 제거 (플레이헤드 라인 제외)
+      const existingLanes = trackLanes.querySelectorAll('.track-lane');
+      existingLanes.forEach(el => el.remove());
+
+      const charDef = motionData.chars[currentChar];
+      if (!charDef || !charDef.bones) return;
+      const clip = charDef.clips[currentClipName];
+      const dur = clip?.dur || 1;
+      const laneWidth = Math.max(trackLanes.clientWidth || 500, dur * TIMELINE_SCALE + 50);
+
+      for (const bName of Object.keys(charDef.bones)) {
+        // 이름 항목
+        const nameEl = document.createElement('div');
+        nameEl.className = 'track-name-item' + (bName === currentBone ? ' selected' : '');
+        nameEl.textContent = bName;
+        nameEl.onclick = () => {
+          currentBone = bName;
+          updateBoneList();
+        };
+        trackNames.appendChild(nameEl);
+
+        // 트랙 레인
+        const laneEl = document.createElement('div');
+        laneEl.className = 'track-lane';
+        laneEl.style.width = laneWidth + 'px';
+        laneEl.onclick = (e) => {
+          if (e.target !== laneEl) return;
+          const rect = laneEl.getBoundingClientRect();
+          const clickX = e.clientX - rect.left;
+          currentTime = Math.max(0, Math.min(dur, clickX / TIMELINE_SCALE));
+          currentBone = bName;
+          updateBoneList();
+          updatePoseUI();
+        };
+
+        // 키프레임 다이아몬드
+        const keys = clip?.keys?.[bName] || [];
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i];
+          const dia = document.createElement('div');
+          dia.className = 'key-diamond';
+          dia.style.left = (k.t * TIMELINE_SCALE) + 'px';
+          dia.onclick = (e) => {
+            e.stopPropagation();
+            currentBone = bName;
+            currentTime = k.t;
+            updateBoneList();
+            updatePoseUI();
+          };
+          // 드래그하여 키 이동
+          dia.onmousedown = (e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            currentBone = bName;
+            updateBoneList();
+            
+            const startX = e.clientX;
+            const startT = k.t;
+            
+            const onMouseMove = (me) => {
+              let dt = (me.clientX - startX) / TIMELINE_SCALE;
+              if (!me.altKey) {
+                // 1/24초 스냅
+                dt = Math.round(dt * 24) / 24;
+              }
+              let newT = Math.max(0, Math.min(dur, startT + dt));
+              k.t = newT;
+              currentTime = newT;
+              updateTimelineTracks();
+              updatePoseUI();
+            };
+            const onMouseUp = () => {
+              window.removeEventListener('mousemove', onMouseMove);
+              window.removeEventListener('mouseup', onMouseUp);
+              pushUndoSnapshot();
+            };
+            window.addEventListener('mousemove', onMouseMove);
+            window.addEventListener('mouseup', onMouseUp);
+          };
+          laneEl.appendChild(dia);
+        }
+
+        trackLanes.appendChild(laneEl);
+      }
+      updatePlayheadPos();
+    }
+
+    function updatePlayheadPos() {
+      const charDef = motionData.chars[currentChar];
+      const clip = charDef.clips?.[currentClipName];
+      const dur = clip?.dur || 1;
+      const x = currentTime * TIMELINE_SCALE;
+      $('playhead').style.left = x + 'px';
+      $('lane-playhead-line').style.left = x + 'px';
+      $('lbl-time').textContent = `${currentTime.toFixed(2)} / ${dur.toFixed(2)}s`;
+    }
+
+    function resetView() {
+      if (!rigInstance) return;
+      const wrapW = canvasWrap.clientWidth || 600;
+      const wrapH = canvasWrap.clientHeight || 500;
+      viewZoom = Math.min(wrapW / (rigInstance.w + 100), wrapH / (rigInstance.h + 100), 2.5);
+      viewZoom = Math.max(0.5, viewZoom);
+      viewPanX = 0;
+      viewPanY = 0;
+    }
+
+    // 메인 렌더링 루프
+    function mainLoop(timestamp) {
+      if (!lastFrameTime) lastFrameTime = timestamp;
+      const dt = (timestamp - lastFrameTime) / 1000;
+      lastFrameTime = timestamp;
+
+      if (isPlaying) {
+        const charDef = motionData.chars[currentChar];
+        const clip = charDef?.clips?.[currentClipName];
+        const dur = clip?.dur || 1;
+        const loop = clip?.loop !== false;
+        
+        currentTime += dt * playbackSpeed;
+        if (loop) {
+          if (currentTime >= dur) currentTime %= dur;
+        } else {
+          if (currentTime >= dur) {
+            currentTime = dur;
+            isPlaying = false;
+            $('btn-play').textContent = '▶ 재생';
+          }
+        }
+        updatePlayheadPos();
+        updatePoseUI();
+      }
+
+      renderCanvas();
+      requestAnimationFrame(mainLoop);
+    }
+
+    function renderCanvas() {
+      const w = viewCanvas.width = canvasWrap.clientWidth;
+      const h = viewCanvas.height = canvasWrap.clientHeight;
+
+      ctx.save();
+      ctx.clearRect(0, 0, w, h);
+
+      // 배경 체스판 무늬
+      drawCheckerboard(ctx, w, h);
+
+      ctx.translate(w / 2 + viewPanX, h / 2 + viewPanY);
+      ctx.scale(viewZoom, viewZoom);
+
+      if (!rigInstance) {
+        ctx.restore();
+        return;
+      }
+
+      const charDef = motionData.chars[currentChar];
+      const clip = charDef?.clips?.[currentClipName];
+      const pose = samplePose(clip, currentTime);
+
+      // 리그 렌더링 (중앙 정렬 좌표계 변환)
+      const offCanvas = rigInstance.render(isBoneEditMode ? {} : pose);
+      const drawW = offCanvas.width;
+      const drawH = offCanvas.height;
+      const originX = -rigInstance.w / 2 - rigInstance.pad;
+      const originY = -rigInstance.h / 2 - rigInstance.pad;
+
+      ctx.drawImage(offCanvas, originX, originY, drawW, drawH);
+
+      // 메시 보기
+      if (showMesh && rigInstance) {
+        ctx.strokeStyle = 'rgba(124, 92, 191, 0.4)';
+        ctx.lineWidth = 1 / viewZoom;
+        const V = isBoneEditMode ? rigInstance.V.map(v => [v.x - rigInstance.w/2, v.y - rigInstance.h/2]) : rigInstance.apply(pose).map(([x, y]) => [x - rigInstance.w / 2, y - rigInstance.h / 2]);
+        const GX = rigInstance.gx, GY = rigInstance.gy;
+        for (let j = 0; j <= GY; j++) {
+          for (let i = 0; i <= GX; i++) {
+            const idx = j * (GX + 1) + i;
+            const p = V[idx];
+            if (i < GX) {
+              const pRight = V[idx + 1];
+              ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(pRight[0], pRight[1]); ctx.stroke();
+            }
+            if (j < GY) {
+              const pDown = V[idx + GX + 1];
+              ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(pDown[0], pDown[1]); ctx.stroke();
+            }
+          }
+        }
+      }
+
+      // 가중치 보기
+      if (showWeight && currentBone && rigInstance) {
+        const V = rigInstance.V;
+        for (let i = 0; i < V.length; i++) {
+          const pt = V[i];
+          const wt = pt.wt[currentBone] || 0;
+          if (wt > 0) {
+            ctx.fillStyle = `rgba(184, 146, 255, ${Math.max(0.2, wt)})`;
+            ctx.beginPath();
+            ctx.arc(pt.x - rigInstance.w/2, pt.y - rigInstance.h/2, 3 / viewZoom, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // 뼈 보기 및 편집 핸들
+      if (showBones && charDef && charDef.bones) {
+        const bones = charDef.bones;
+        const imgW = rigInstance.w, imgH = rigInstance.h;
+        const offX = -imgW / 2, offY = -imgH / 2;
+
+        for (const [bName, b] of Object.entries(bones)) {
+          const isSel = (bName === currentBone);
+          const px = b.pivot[0] * imgW + offX;
+          const py = b.pivot[1] * imgH + offY;
+
+          // 피벗 그리기
+          ctx.fillStyle = isSel ? '#b892ff' : '#7c5cbf';
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 1.5 / viewZoom;
+          ctx.beginPath();
+          ctx.arc(px, py, (isSel ? 6 : 4) / viewZoom, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // 뼈 이름
+          ctx.fillStyle = isSel ? '#ffffff' : '#9b91ad';
+          ctx.font = `${11 / viewZoom}px sans-serif`;
+          ctx.fillText(bName, px + 8 / viewZoom, py - 4 / viewZoom);
+
+          // 선택된 뼈의 영역(rects) 그리기
+          if (isSel && b.rects) {
+            for (let ri = 0; ri < b.rects.length; ri++) {
+              const r = b.rects[ri]; // [u0, v0, u1, v1]
+              const rx0 = r[0] * imgW + offX, ry0 = r[1] * imgH + offY;
+              const rx1 = r[2] * imgW + offX, ry1 = r[3] * imgH + offY;
+              
+              ctx.strokeStyle = (ri === currentRectIdx) ? '#e74c3c' : 'rgba(231, 76, 60, 0.5)';
+              ctx.lineWidth = ((ri === currentRectIdx) ? 2 : 1) / viewZoom;
+              ctx.strokeRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+
+              if (ri === currentRectIdx && isBoneEditMode) {
+                // 코너 핸들
+                ctx.fillStyle = '#e74c3c';
+                const handleSize = 6 / viewZoom;
+                ctx.fillRect(rx0 - handleSize/2, ry0 - handleSize/2, handleSize, handleSize);
+                ctx.fillRect(rx1 - handleSize/2, ry0 - handleSize/2, handleSize, handleSize);
+                ctx.fillRect(rx0 - handleSize/2, ry1 - handleSize/2, handleSize, handleSize);
+                ctx.fillRect(rx1 - handleSize/2, ry1 - handleSize/2, handleSize, handleSize);
+              }
+            }
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawCheckerboard(ctx, w, h) {
+      const size = 16;
+      ctx.fillStyle = '#1c1822';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#221e2a';
+      for (let y = 0; y < h; y += size) {
+        for (let x = (y / size) % 2 === 0 ? 0 : size; x < w; x += size * 2) {
+          ctx.fillRect(x, y, size, size);
+        }
+      }
+    }
+
+    // 이벤트 및 마우스 조작 설정
+    function setupEvents() {
+      // 상단바 이벤트
+      charSelect.onchange = onCharChange;
+      clipSelect.onchange = () => {
+        currentClipName = clipSelect.value;
+        const charDef = motionData.chars[currentChar];
+        const clip = charDef?.clips?.[currentClipName];
+        if (clip) {
+          $('input-dur').value = clip.dur || 1;
+          $('chk-loop').checked = clip.loop !== false;
+        }
+        updateTimelineTracks();
+        updatePoseUI();
+      };
+
+      $('btn-add-clip').onclick = () => {
+        const name = prompt('새 동작 이름을 입력하세요:', 'attack');
+        if (!name) return;
+        const charDef = motionData.chars[currentChar];
+        if (charDef.clips[name]) { alert('이미 존재하는 동작 이름입니다.'); return; }
+        charDef.clips[name] = { dur: 1.0, loop: true, keys: {} };
+        currentClipName = name;
+        updateTimelineClips();
+        pushUndoSnapshot();
+      };
+
+      $('btn-rename-clip').onclick = () => {
+        const newName = prompt('동작 이름을 변경합니다:', currentClipName);
+        if (!newName || newName === currentClipName) return;
+        const charDef = motionData.chars[currentChar];
+        if (charDef.clips[newName]) { alert('이미 존재하는 동작 이름입니다.'); return; }
+        charDef.clips[newName] = charDef.clips[currentClipName];
+        delete charDef.clips[currentClipName];
+        currentClipName = newName;
+        updateTimelineClips();
+        pushUndoSnapshot();
+      };
+
+      $('btn-del-clip').onclick = () => {
+        const charDef = motionData.chars[currentChar];
+        if (Object.keys(charDef.clips).length <= 1) { alert('최소 1개의 동작이 있어야 합니다.'); return; }
+        if (!confirm(`'${currentClipName}' 동작을 삭제하시겠습니까?`)) return;
+        delete charDef.clips[currentClipName];
+        currentClipName = Object.keys(charDef.clips)[0];
+        updateTimelineClips();
+        pushUndoSnapshot();
+      };
+
+      $('btn-undo').onclick = performUndo;
+      $('btn-save').onclick = saveToServer;
+      $('btn-download').onclick = downloadJSON;
+
+      // 격자 적용
+      $('btn-apply-grid').onclick = () => {
+        const gx = parseInt($('grid-gx').value) || 10;
+        const gy = parseInt($('grid-gy').value) || 22;
+        const charDef = motionData.chars[currentChar];
+        charDef.grid = [gx, gy];
+        rebuildRig();
+        pushUndoSnapshot();
+        statusHint.textContent = `격자 변경됨: [${gx}, ${gy}]`;
+      };
+
+      // 뼈 추가/삭제/이름변경
+      $('btn-add-bone').onclick = () => {
+        const name = prompt('새 뼈 이름을 입력하세요:', 'wing');
+        if (!name) return;
+        const charDef = motionData.chars[currentChar];
+        if (charDef.bones[name]) { alert('이미 존재하는 뼈 이름입니다.'); return; }
+        charDef.bones[name] = {
+          pivot: [0.5, 0.5],
+          rects: [[0.3, 0.3, 0.7, 0.7]],
+          soft: 0.06,
+          weight: 1.0,
+          falloff: 0
+        };
+        currentBone = name;
+        rebuildRig();
+        updateBoneList();
+        pushUndoSnapshot();
+      };
+
+      $('btn-rename-bone').onclick = () => {
+        if (!currentBone) return;
+        const newName = prompt('뼈 이름을 변경합니다:', currentBone);
+        if (!newName || newName === currentBone) return;
+        const charDef = motionData.chars[currentChar];
+        if (charDef.bones[newName]) { alert('이미 존재하는 뼈 이름입니다.'); return; }
+        charDef.bones[newName] = charDef.bones[currentBone];
+        delete charDef.bones[currentBone];
+        // 모든 클립의 키 이름도 변경
+        for (const cl of Object.values(charDef.clips)) {
+          if (cl.keys && cl.keys[currentBone]) {
+            cl.keys[newName] = cl.keys[currentBone];
+            delete cl.keys[currentBone];
+          }
+        }
+        currentBone = newName;
+        rebuildRig();
+        updateBoneList();
+        pushUndoSnapshot();
+      };
+
+      $('btn-del-bone').onclick = () => {
+        if (!currentBone) return;
+        if (!confirm(`'${currentBone}' 뼈를 삭제하시겠습니까?`)) return;
+        const charDef = motionData.chars[currentChar];
+        delete charDef.bones[currentBone];
+        for (const cl of Object.values(charDef.clips)) {
+          if (cl.keys) delete cl.keys[currentBone];
+        }
+        currentBone = null;
+        rebuildRig();
+        updateBoneList();
+        pushUndoSnapshot();
+      };
+
+      // 뼈 속성 슬라이더 이벤트
+      ['soft', 'weight', 'falloff'].forEach(prop => {
+        $(`bone-${prop}`).oninput = (e) => {
+          const val = parseFloat(e.target.value);
+          $(`val-${prop}`).textContent = val.toFixed(prop === 'weight' ? 1 : 2);
+          const charDef = motionData.chars[currentChar];
+          if (charDef && currentBone && charDef.bones[currentBone]) {
+            charDef.bones[currentBone][prop] = val;
+            rebuildRig();
+          }
+        };
+        $(`bone-${prop}`).onchange = () => pushUndoSnapshot();
+      });
+
+      $('btn-add-rect').onclick = () => {
+        const charDef = motionData.chars[currentChar];
+        if (!currentBone || !charDef.bones[currentBone]) return;
+        charDef.bones[currentBone].rects.push([0.4, 0.4, 0.6, 0.6]);
+        currentRectIdx = charDef.bones[currentBone].rects.length - 1;
+        rebuildRig();
+        updateBoneProperties();
+        pushUndoSnapshot();
+      };
+
+      $('btn-del-rect').onclick = () => {
+        const charDef = motionData.chars[currentChar];
+        if (!currentBone || !charDef.bones[currentBone]) return;
+        const rects = charDef.bones[currentBone].rects;
+        if (rects.length <= 1) { alert('최소 1개의 영역이 있어야 합니다.'); return; }
+        rects.splice(currentRectIdx, 1);
+        currentRectIdx = Math.max(0, rects.length - 1);
+        rebuildRig();
+        updateBoneProperties();
+        pushUndoSnapshot();
+      };
+
+      // 모드 토글
+      $('btn-mode-toggle').onclick = () => {
+        isBoneEditMode = !isBoneEditMode;
+        const btn = $('btn-mode-toggle');
+        btn.textContent = isBoneEditMode ? '뼈 편집 모드' : '포즈 편집 모드';
+        btn.className = isBoneEditMode ? 'btn primary' : 'btn';
+        statusHint.textContent = isBoneEditMode ? '뼈 기하학 및 영역 편집 모드입니다.' : '현재 시간 포즈 키프레임 편집 모드입니다.';
+      };
+
+      $('chk-mesh').onchange = (e) => showMesh = e.target.checked;
+      $('chk-bones').onchange = (e) => showBones = e.target.checked;
+      $('chk-weight').onchange = (e) => showWeight = e.target.checked;
+      $('btn-reset-view').onclick = resetView;
+
+      // 포즈 입력 컨트롤 연결
+      PROPS.forEach(p => {
+        const range = $(`pose-${p}`);
+        const num = $(`num-${p}`);
+        if (range && num) {
+          range.oninput = (e) => {
+            num.value = Number(e.target.value).toFixed(p === 'sy' ? 3 : 1);
+            applyPoseInputToKey();
+          };
+          range.onchange = () => pushUndoSnapshot();
+          num.onchange = (e) => {
+            range.value = e.target.value;
+            applyPoseInputToKey();
+            pushUndoSnapshot();
+          };
+        }
+      });
+
+      $('btn-add-key').onclick = () => {
+        applyPoseInputToKey(true);
+        pushUndoSnapshot();
+      };
+      $('btn-del-key').onclick = () => {
+        deleteCurrentKey();
+        pushUndoSnapshot();
+      };
+      $('btn-copy-key').onclick = copyCurrentKey;
+      $('btn-paste-key').onclick = () => {
+        pasteCurrentKey();
+        pushUndoSnapshot();
+      };
+      $('btn-reset-all-keys').onclick = () => {
+        if (!confirm('현재 동작의 모든 뼈 키프레임을 초기화하시겠습니까?')) return;
+        const charDef = motionData.chars[currentChar];
+        const clip = charDef?.clips?.[currentClipName];
+        if (clip) clip.keys = {};
+        updateTimelineTracks();
+        updatePoseUI();
+        pushUndoSnapshot();
+      };
+
+      // 타임라인 컨트롤
+      $('btn-play').onclick = () => {
+        isPlaying = !isPlaying;
+        $('btn-play').textContent = isPlaying ? '⏸ 일시정지' : '▶ 재생';
+      };
+      $('input-dur').onchange = (e) => {
+        const dur = Math.max(0.1, parseFloat(e.target.value) || 1);
+        const charDef = motionData.chars[currentChar];
+        const clip = charDef?.clips?.[currentClipName];
+        if (clip) clip.dur = dur;
+        updateTimelineTracks();
+        pushUndoSnapshot();
+      };
+      $('chk-loop').onchange = (e) => {
+        const charDef = motionData.chars[currentChar];
+        const clip = charDef?.clips?.[currentClipName];
+        if (clip) clip.loop = e.target.checked;
+        pushUndoSnapshot();
+      };
+      $('sel-speed').onchange = (e) => {
+        playbackSpeed = parseFloat(e.target.value);
+      };
+
+      $('time-ruler').onmousedown = (e) => {
+        const rect = $('time-ruler').getBoundingClientRect();
+        const clickX = e.clientX - rect.left;
+        const charDef = motionData.chars[currentChar];
+        const clip = charDef?.clips?.[currentClipName];
+        const dur = clip?.dur || 1;
+        currentTime = Math.max(0, Math.min(dur, clickX / TIMELINE_SCALE));
+        updatePlayheadPos();
+        updatePoseUI();
+
+        const onMouseMove = (me) => {
+          const mX = me.clientX - rect.left;
+          currentTime = Math.max(0, Math.min(dur, mX / TIMELINE_SCALE));
+          updatePlayheadPos();
+          updatePoseUI();
+        };
+        const onMouseUp = () => {
+          window.removeEventListener('mousemove', onMouseMove);
+          window.removeEventListener('mouseup', onMouseUp);
+        };
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+      };
+
+      // 캔버스 인터랙션 (마우스 팬, 드래그 편집)
+      viewCanvas.onmousedown = (e) => {
+        if (e.button === 1 || e.shiftKey || e.altKey || (e.button === 0 && e.spaceKey)) {
+          // 팬 시작
+          isPanning = true;
+          panStartX = e.clientX - viewPanX;
+          panStartY = e.clientY - viewPanY;
+          return;
+        }
+
+        if (e.button === 0 && rigInstance) {
+          const rect = viewCanvas.getBoundingClientRect();
+          const mouseX = e.clientX - rect.left;
+          const mouseY = e.clientY - rect.top;
+          const w = viewCanvas.width, h = viewCanvas.height;
+          // 월드 좌표로 변환
+          const worldX = (mouseX - (w / 2 + viewPanX)) / viewZoom;
+          const worldY = (mouseY - (h / 2 + viewPanY)) / viewZoom;
+
+          const charDef = motionData.chars[currentChar];
+          if (!charDef || !charDef.bones) return;
+          const imgW = rigInstance.w, imgH = rigInstance.h;
+          const offX = -imgW / 2, offY = -imgH / 2;
+
+          if (isBoneEditMode) {
+            // 뼈 편집 모드: 피벗 또는 영역 드래그
+            if (currentBone && charDef.bones[currentBone]) {
+              const b = charDef.bones[currentBone];
+              const px = b.pivot[0] * imgW + offX;
+              const py = b.pivot[1] * imgH + offY;
+
+              // 피벗 클릭 체크
+              if (Math.hypot(worldX - px, worldY - py) < 10 / viewZoom) {
+                draggingItem = 'pivot';
+                dragStartVal = [...b.pivot];
+                dragStartMouse = { x: e.clientX, y: e.clientY };
+                return;
+              }
+
+              // 영역 코너/바디 체크
+              const r = b.rects[currentRectIdx];
+              if (r) {
+                const rx0 = r[0] * imgW + offX, ry0 = r[1] * imgH + offY;
+                const rx1 = r[2] * imgW + offX, ry1 = r[3] * imgH + offY;
+                const hs = 8 / viewZoom;
+
+                if (Math.abs(worldX - rx0) < hs && Math.abs(worldY - ry0) < hs) { draggingItem = 'rect_corner'; dragStartVal = {rIdx: currentRectIdx, corner: 0, r:[...r]}; }
+                else if (Math.abs(worldX - rx1) < hs && Math.abs(worldY - ry0) < hs) { draggingItem = 'rect_corner'; dragStartVal = {rIdx: currentRectIdx, corner: 1, r:[...r]}; }
+                else if (Math.abs(worldX - rx0) < hs && Math.abs(worldY - ry1) < hs) { draggingItem = 'rect_corner'; dragStartVal = {rIdx: currentRectIdx, corner: 2, r:[...r]}; }
+                else if (Math.abs(worldX - rx1) < hs && Math.abs(worldY - ry1) < hs) { draggingItem = 'rect_corner'; dragStartVal = {rIdx: currentRectIdx, corner: 3, r:[...r]}; }
+                else if (worldX >= rx0 && worldX <= rx1 && worldY >= ry0 && worldY <= ry1) {
+                  draggingItem = 'rect_body';
+                  dragStartVal = {rIdx: currentRectIdx, r:[...r], startWorldX: worldX, startWorldY: worldY};
+                }
+                if (draggingItem) { dragStartMouse = { x: e.clientX, y: e.clientY }; return; }
+              }
+            }
+
+            // 다른 뼈 클릭 체크
+            for (const [bName, b] of Object.entries(charDef.bones)) {
+              const px = b.pivot[0] * imgW + offX;
+              const py = b.pivot[1] * imgH + offY;
+              if (Math.hypot(worldX - px, worldY - py) < 12 / viewZoom) {
+                currentBone = bName;
+                currentRectIdx = 0;
+                updateBoneList();
+                draggingItem = 'pivot';
+                dragStartVal = [...b.pivot];
+                dragStartMouse = { x: e.clientX, y: e.clientY };
+                return;
+              }
+            }
+          } else {
+            // 포즈 편집 모드: 드래그로 회전 또는 이동
+            if (currentBone) {
+              draggingItem = 'pose_drag';
+              dragStartMouse = { x: e.clientX, y: e.clientY };
+              const charDef = motionData.chars[currentChar];
+              const clip = charDef?.clips?.[currentClipName];
+              const poseVal = sampleTrack(clip?.keys?.[currentBone], currentTime, clip?.dur || 1, clip?.loop !== false) || DEFAULT;
+              dragStartVal = { ...poseVal };
+            }
+          }
+        }
+      };
+
+      window.addEventListener('mousemove', (e) => {
+        if (isPanning) {
+          viewPanX = e.clientX - panStartX;
+          viewPanY = e.clientY - panStartY;
+          return;
+        }
+
+        if (!draggingItem || !rigInstance) return;
+        const dx = e.clientX - dragStartMouse.x;
+        const dy = e.clientY - dragStartMouse.y;
+        const charDef = motionData.chars[currentChar];
+        const imgW = rigInstance.w, imgH = rigInstance.h;
+
+        if (isBoneEditMode) {
+          const b = charDef.bones[currentBone];
+          if (draggingItem === 'pivot') {
+            b.pivot[0] = Math.max(0, Math.min(1, dragStartVal[0] + dx / viewZoom / imgW));
+            b.pivot[1] = Math.max(0, Math.min(1, dragStartVal[1] + dy / viewZoom / imgH));
+            rebuildRig();
+          } else if (draggingItem === 'rect_body') {
+            const info = dragStartVal;
+            const r = b.rects[info.rIdx];
+            const du = dx / viewZoom / imgW;
+            const dv = dy / viewZoom / imgH;
+            const w = info.r[2] - info.r[0];
+            const h = info.r[3] - info.r[1];
+            r[0] = Math.max(0, Math.min(1 - w, info.r[0] + du));
+            r[1] = Math.max(0, Math.min(1 - h, info.r[1] + dv));
+            r[2] = r[0] + w;
+            r[3] = r[1] + h;
+            rebuildRig();
+          } else if (draggingItem === 'rect_corner') {
+            const info = dragStartVal;
+            const r = b.rects[info.rIdx];
+            const du = dx / viewZoom / imgW;
+            const dv = dy / viewZoom / imgH;
+            const orig = info.r;
+            if (info.corner === 0) {
+              r[0] = Math.max(0, Math.min(orig[2] - 0.05, orig[0] + du));
+              r[1] = Math.max(0, Math.min(orig[3] - 0.05, orig[1] + dv));
+            } else if (info.corner === 1) {
+              r[2] = Math.max(r[0] + 0.05, Math.min(1, orig[2] + du));
+              r[1] = Math.max(0, Math.min(orig[3] - 0.05, orig[1] + dv));
+            } else if (info.corner === 2) {
+              r[0] = Math.max(0, Math.min(orig[2] - 0.05, orig[0] + du));
+              r[3] = Math.max(r[1] + 0.05, Math.min(1, orig[3] + dv));
+            } else if (info.corner === 3) {
+              r[2] = Math.max(r[0] + 0.05, Math.min(1, orig[2] + du));
+              r[3] = Math.max(r[1] + 0.05, Math.min(1, orig[3] + dv));
+            }
+            rebuildRig();
+          }
+          updateBoneProperties();
+        } else {
+          // 포즈 편집 드래그
+          if (draggingItem === 'pose_drag' && currentBone) {
+            const startVal = dragStartVal;
+            if (e.shiftKey) {
+              const newDx = startVal.dx + dx;
+              const newDy = startVal.dy + dy;
+              setPoseInputVal('dx', newDx);
+              setPoseInputVal('dy', newDy);
+            } else {
+              const newRot = startVal.rot + dx * 0.5;
+              setPoseInputVal('rot', Math.max(-60, Math.min(60, newRot)));
+            }
+            applyPoseInputToKey(true);
+          }
+        }
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (isPanning) isPanning = false;
+        if (draggingItem) {
+          draggingItem = null;
+          pushUndoSnapshot();
+        }
+      });
+
+      viewCanvas.onwheel = (e) => {
+        e.preventDefault();
+        const zoomFactor = 1.15;
+        if (e.deltaY < 0) {
+          viewZoom = Math.min(5, viewZoom * zoomFactor);
+        } else {
+          viewZoom = Math.max(0.2, viewZoom / zoomFactor);
+        }
+      };
+
+      // 단축키 (Ctrl+Z, Ctrl+S)
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+        if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+          e.preventDefault();
+          performUndo();
+        } else if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+          e.preventDefault();
+          saveToServer();
+        } else if (e.code === 'Space') {
+          e.preventDefault();
+          $('btn-play').click();
+        } else if (e.key === 'Delete') {
+          deleteCurrentKey();
+          pushUndoSnapshot();
+        }
+      });
+
+      // beforeunload 경고
+      window.onbeforeunload = (e) => {
+        if (isDirty) {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      };
+    }
+
+    // 포즈 입력값을 현재 시간의 키로 반영
+    function applyPoseInputToKey(autoCreate = false) {
+      if (!currentBone) return;
+      const charDef = motionData.chars[currentChar];
+      const clip = charDef?.clips?.[currentClipName];
+      if (!clip) return;
+      if (!clip.keys) clip.keys = {};
+      if (!clip.keys[currentBone]) clip.keys[currentBone] = [];
+
+      const keys = clip.keys[currentBone];
+      let k = keys.find(item => Math.abs(item.t - currentTime) < 0.02);
+
+      const rot = parseFloat($('pose-rot').value) || 0;
+      const dx = parseFloat($('pose-dx').value) || 0;
+      const dy = parseFloat($('pose-dy').value) || 0;
+      const sy = parseFloat($('pose-sy').value) || 1;
+      const shear = parseFloat($('pose-shear').value) || 0;
+
+      if (!k) {
+        if (!autoCreate && keys.length > 0) return; // 명시적 생성 버튼이 아닐 때 키가 없으면 생성 안 함
+        k = { t: currentTime };
+        keys.push(k);
+      }
+
+      k.rot = rot;
+      k.dx = dx;
+      k.dy = dy;
+      k.sy = sy;
+      k.shear = shear;
+
+      // 기본값과 동일하면 키 제거 정리 (선택사항이나 깔끔함을 위해 유지)
+      updateTimelineTracks();
+    }
+
+    function deleteCurrentKey() {
+      if (!currentBone) return;
+      const charDef = motionData.chars[currentChar];
+      const clip = charDef?.clips?.[currentClipName];
+      if (!clip?.keys?.[currentBone]) return;
+      const keys = clip.keys[currentBone];
+      const idx = keys.findIndex(item => Math.abs(item.t - currentTime) < 0.04);
+      if (idx !== -1) {
+        keys.splice(idx, 1);
+        updateTimelineTracks();
+        updatePoseUI();
+        statusHint.textContent = '현재 시간의 키를 삭제했습니다.';
+      }
+    }
+
+    function copyCurrentKey() {
+      const charDef = motionData.chars[currentChar];
+      const clip = charDef?.clips?.[currentClipName];
+      const poseVal = sampleTrack(clip?.keys?.[currentBone], currentTime, clip?.dur || 1, clip?.loop !== false) || DEFAULT;
+      copiedKeyData = { ...poseVal };
+      statusHint.textContent = `'${currentBone}' 뼈의 현재 포즈 값을 복사했습니다.`;
+    }
+
+    function pasteCurrentKey() {
+      if (!copiedKeyData || !currentBone) return;
+      setPoseInputVal('rot', copiedKeyData.rot);
+      setPoseInputVal('dx', copiedKeyData.dx);
+      setPoseInputVal('dy', copiedKeyData.dy);
+      setPoseInputVal('sy', copiedKeyData.sy);
+      setPoseInputVal('shear', copiedKeyData.shear);
+      applyPoseInputToKey(true);
+      statusHint.textContent = '복사한 포즈 값을 붙여넣고 키를 찍었습니다.';
+    }
+
+    function performUndo() {
+      if (undoStack.length <= 1) {
+        statusHint.textContent = '더 이상 되돌릴 수 없습니다.';
+        return;
+      }
+      undoStack.pop(); // 현재 상태 제거
+      const prevJson = undoStack[undoStack.length - 1];
+      motionData = JSON.parse(prevJson);
+      rebuildRig();
+      updateBoneList();
+      updateTimelineClips();
+      statusHint.textContent = '실행 취소(되돌리기) 완료';
+    }
+
+    async function saveToServer() {
+      statusHint.textContent = '저장 중...';
+      try {
+        const res = await fetch('/api/motions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(motionData, null, 2)
+        });
+        if (res.ok) {
+          setDirty(false);
+          statusHint.textContent = '성공적으로 저장했습니다.';
+          statusHint.textContent = '저장했습니다 (assets/anim/motions.json)';
+        } else {
+          const errText = await res.text();
+          throw new Error(errText || res.statusText);
+        }
+      } catch (e) {
+        statusHint.textContent = '저장 실패: ' + e.message;
+        alert('저장 실패: 서버가 응답하지 않거나 /api/motions 엔드포인트가 없습니다.');
+      }
+    }
+
+    function downloadJSON() {
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(motionData, null, 2));
+      const dlAnchor = document.createElement('a');
+      dlAnchor.setAttribute("href", dataStr);
+      dlAnchor.setAttribute("download", "motions.json");
+      document.body.appendChild(dlAnchor);
+      dlAnchor.click();
+      dlAnchor.remove();
+      statusHint.textContent = 'motions.json 파일로 내려받았습니다.';
+    }
+
+    // 초기화 실행
+    init();
+  </script>
+</body>
+</html>
