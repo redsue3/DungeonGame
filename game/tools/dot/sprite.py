@@ -52,7 +52,7 @@ class Canvas:
         if 0 <= x < self.w and 0 <= y < self.h: self.part[y, x] = -1
         self.detail.pop((x, y), None)
 
-    def render(self, outline=True):
+    def render(self, outline=True, band=1):
         h, w = self.h, self.w; out = np.zeros((h + 2, w + 2, 4), np.uint8); P = -np.ones((h + 2, w + 2), int); P[1:-1, 1:-1] = self.part
         for y in range(1, h + 1):
             for x in range(1, w + 1):
@@ -63,6 +63,7 @@ class Canvas:
                     dn, rt, up, lf = P[y + 1, x], P[y, x + 1], P[y - 1, x], P[y, x - 1]
                     if dn != p or rt != p: k = 1
                     elif (up != p or lf != p): k = 3
+                    elif band > 1 and any(P[min(h + 1, y + d), x] != p or P[y, min(w + 1, x + d)] != p for d in range(2, band + 1)): k = 1
                 out[y, x, :3] = r[k]; out[y, x, 3] = 255
         if outline:
             al = P >= 0

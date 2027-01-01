@@ -83,7 +83,7 @@ export function idlePose(t, sel, lift = 0) {
     head: { rot: Math.sin(T * 1.1) * 1.6, dy: -br * 0.8 - lift * 1 },
     hair: { rot: sw * 2.6, shear: sw2 * 3 },
     skirt: { shear: sw * 2.4 },
-    arm: { rot: -lift * 38 + Math.sin(T * 2.2 - 0.4) * 1.5, dy: -br * 0.4 },
+    arm: { rot: -lift * 16 + Math.sin(T * 2.2 - 0.4) * 1.5, dy: -br * 0.4 },
     arm2: { rot: Math.sin(T * 2.2 - 0.6) * 1.5, dy: -br * 0.4 },
   };
 }

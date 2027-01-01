@@ -4,6 +4,7 @@ import { TileArt } from './tiles.js';
 import { PropArt } from './props.js';
 const ART = typeof location !== 'undefined' ? (new URLSearchParams(location.search).get('art') || 'dot') : 'pixel';
 export const DOT_ON = ART === 'dot';
+import { Rig, idlePose } from './rig.js';
 
 const CELL = 40;           // 시트 한 칸 (발끝 = 칸 아래에서 1칸 위)
 const SC = 2;              // 도트 1칸 = 월드 2px (타일 52 = 도트 26칸)
@@ -186,4 +187,21 @@ export function woodPanel(w, h, kind = 'panel') {
 export function drawPanel(ctx, x, y, w, h, kind) {
   const c = woodPanel(w, h, kind); const ps = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
   ctx.drawImage(c, Math.round(x), Math.round(y), c.width * 2, c.height * 2); ctx.imageSmoothingEnabled = ps;
+}
+
+// ── 캐릭터 선택 화면: LD(사람 비율) 큰 도트 + 2D 메시 리그 (tools/dot/ld.py) ──
+const ldRigs = {}; let ldDef = null, ldDefLoading = false;
+export function ldHero(cls) {
+  if (!DOT_ON || !HEROES.has(cls)) return null;
+  if (!ldDef) { if (!ldDefLoading) { ldDefLoading = true; fetch(new URL('../../../assets/dot/ld/rig.json', import.meta.url)).then(r => r.json()).then(j => { ldDef = j; }).catch(() => {}); } return null; }
+  if (ldRigs[cls]) return ldRigs[cls];
+  const im = sheet('ld/' + cls); if (!im) return null;
+  ldRigs[cls] = new Rig(im, { bones: ldDef[cls] }); return ldRigs[cls];
+}
+// t 초, sel 이면 무기 든 팔을 든다. (x, y) = 발 가운데, sc = 정수 배율
+export function drawLdHero(ctx, cls, t, sel, lift, x, y, sc) {
+  const r = ldHero(cls); if (!r) return false;
+  const cv = r.render(idlePose(t + cls.length * 0.7, sel, lift));
+  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(Math.round(x - 14 * sc), Math.round(y - sc), 28 * sc, 2 * sc);
+  ctx.drawImage(cv, Math.round(x - (r.w / 2 + r.pad) * sc), Math.round(y - (r.h + r.pad) * sc), cv.width * sc, cv.height * sc); ctx.restore(); return true;
 }

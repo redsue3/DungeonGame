@@ -8,7 +8,7 @@ import { creatureFrames } from './art/creatures.js';
 import { sdLegacy } from './art/sd.js';
 const heroArt = (k) => (CLASSES[k] ? sdLegacy(k) : creatureFrames(k));
 import { illustImg } from './art/illust.js';
-import { drawCardScene, dotHero, cardFrame, CARD_INK, CARD_INK_SOFT, DOT_ON, drawPanel } from './art/dot.js';
+import { drawCardScene, dotHero, cardFrame, CARD_INK, CARD_INK_SOFT, DOT_ON, drawPanel, drawLdHero } from './art/dot.js';
 // 초상화: 일러스트가 있으면 그 그림을 칸에 맞춰(발 기준) 그리고, 없으면 예전 그림
 function drawArt(ctx, k, fr, x, y, w, h) {
   const dh = dotHero(k);
@@ -460,7 +460,42 @@ export class App {
     this.button(ctx, this.W / 2 - 110, m.y + 220, 220, 46, '처음으로 (Enter)', () => { this.mode = 'title'; }, { primary: true });
   }
 
+  // 도트 모드 첫 화면: 어두운 돌방, 횃불 두 개, LD 주인공 넷이 숨쉬며 서 있다. 고른 캐릭터는 무기를 든다.
+  drawTitleLd(ctx, dt) {
+    const W = this.W, H = this.H; this._tt = (this._tt || 0) + dt; const t = this._tt;
+    ctx.fillStyle = '#0c0a0e'; ctx.fillRect(0, 0, W, H);
+    const bw = 64, bh = 32; for (let y = 0, r = 0; y < H * 0.78; y += bh, r++) for (let x = -(r % 2) * bw / 2; x < W; x += bw) { const n = ((x * 7 + y * 13) >> 3) % 5; ctx.fillStyle = ['#1c1a22', '#201e26', '#1a1820', '#22202a', '#1e1c24'][n]; ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4); ctx.fillStyle = '#26242e'; ctx.fillRect(x + 2, y + 2, bw - 4, 2); }
+    ctx.fillStyle = '#16141a'; ctx.fillRect(0, H * 0.78, W, H); for (let x = 0; x < W; x += 48) { ctx.fillStyle = '#1e1c22'; ctx.fillRect(x + 2, H * 0.78 + 2, 44, 20); }
+    const fl = (k) => 0.9 + Math.sin(Math.floor(t * 10) / 10 * 9 + k * 2) * 0.06;
+    for (const [k, tx] of [[0, W * 0.08], [1, W * 0.92]]) { // 횃불
+      const ty = H * 0.34; const gr = ctx.createRadialGradient(tx, ty, 4, tx, ty, 340 * fl(k)); gr.addColorStop(0, 'rgba(255,170,90,0.30)'); gr.addColorStop(0.5, 'rgba(255,140,70,0.10)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#4a3020'; ctx.fillRect(tx - 4, ty, 8, 28); ctx.fillStyle = '#6a6a72'; ctx.fillRect(tx - 8, ty + 6, 16, 4);
+      const f = Math.floor(t * 8 + k * 3) % 3; ctx.fillStyle = '#e06a2a'; ctx.fillRect(tx - 6, ty - 14 - f * 2, 12, 14 + f * 2); ctx.fillStyle = '#ffc860'; ctx.fillRect(tx - 4, ty - 10 - f, 8, 10 + f); ctx.fillStyle = '#fff0b0'; ctx.fillRect(tx - 2, ty - 6, 4, 6);
+    }
+    ctx.textAlign = 'center'; ctx.font = `bold 48px ${FONT}`; ctx.fillStyle = '#2a1608'; ctx.fillText('황금 곳간', W / 2 + 3, H * 0.1 + 3); ctx.fillStyle = '#e8c060'; ctx.fillText('황금 곳간', W / 2, H * 0.1);
+    ctx.font = `14px ${FONT}`; ctx.fillStyle = '#a89070'; ctx.fillText('가져가는 만큼, 내놓아라', W / 2, H * 0.1 + 30);
+    const keys = Object.keys(CLASSES); const sc = H >= 760 ? 3 : 2; const cw = Math.min(230, (W - 80) / keys.length - 16); const x0 = W / 2 - (keys.length * (cw + 16) - 16) / 2;
+    const floorY = H * 0.1 + 60 + 136 * sc;
+    keys.forEach((k, i) => { const C = CLASSES[k]; const x = x0 + i * (cw + 16), cx = x + cw / 2; const sel = this.titleSel === k; const locked = this.isLocked(k);
+      const hov = this.hit(x, floorY - 132 * sc, cw, 132 * sc + 120);
+      if (sel) { const gr = ctx.createRadialGradient(cx, floorY - 60 * sc, 10, cx, floorY - 60 * sc, 90 * sc); gr.addColorStop(0, 'rgba(255,200,120,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(x - 40, floorY - 140 * sc, cw + 80, 150 * sc); }
+      ctx.save(); if (locked) { ctx.globalAlpha = 0.18; ctx.filter = 'grayscale(1) brightness(0.4)'; }
+      const lift = sel ? Math.min(1, ((this._selT?.[k] ?? 0))) : 0; if (sel) { this._selT = this._selT || {}; this._selT[k] = Math.min(1, (this._selT[k] || 0) + dt * 4); } else if (this._selT) this._selT[k] = 0;
+      if (!drawLdHero(ctx, k, t, sel, k === 'mage' ? 0 : lift, cx, floorY, sc)) drawArt(ctx, k, 'idle0', cx - 80, floorY - 170, 160, 160);
+      ctx.restore();
+      drawPanel(ctx, x, floorY + 10, cw, 118, sel ? 'gold' : hov ? 'hot' : 'panel'); ctx.fillStyle = 'rgba(14,10,8,0.82)'; ctx.fillRect(x + 8, floorY + 18, cw - 16, 102);
+      if (locked) { ctx.font = `bold 18px ${FONT}`; ctx.fillStyle = '#8a7a68'; ctx.fillText(`잠김 · ${C.name}`, cx, floorY + 40); ctx.font = `12px ${FONT}`; wrap(ctx, C.unlock?.text || '', cw - 24).slice(0, 3).forEach((l, jj) => ctx.fillText(l, cx, floorY + 64 + jj * 16)); this.buttons.push({ x, y: floorY - 132 * sc, w: cw, h: 132 * sc + 120, fn: () => {} }); return; }
+      ctx.font = `bold 18px ${FONT}`; ctx.fillStyle = sel ? '#ffe6a0' : '#e8d4b0'; ctx.fillText(`${C.hero} · ${C.name}`, cx, floorY + 36);
+      ctx.font = `12px ${FONT}`; ctx.fillStyle = '#b8a488'; ctx.fillText(`체력 ${C.hp} · 손패 ${C.hand}장 · 덱 ${C.deck.length}장`, cx, floorY + 56);
+      wrap(ctx, C.blurb, cw - 24).slice(0, 3).forEach((l, j) => ctx.fillText(l, cx, floorY + 76 + j * 16));
+      this.buttons.push({ x, y: floorY - 132 * sc, w: cw, h: 132 * sc + 120, fn: () => { if (this.titleSel === k) this.start(k); else this.titleSel = k; } }); });
+    if (this.isLocked(this.titleSel)) this.titleSel = 'warrior';
+    if (keys.some(k => this.isLocked(k))) { ctx.font = `12px ${FONT}`; const tx = W - 190, ty = H - 16; ctx.fillStyle = this.hit(tx, ty - 14, 180, 20) ? '#c8a060' : '#5a4e44'; ctx.textAlign = 'left'; ctx.fillText('(테스트용) 모든 직업 열기', tx, ty); this.buttons.push({ x: tx, y: ty - 14, w: 180, h: 20, fn: () => { keys.forEach(k => this.unlocked.add(k)); saveUnlocks([...this.unlocked]); } }); ctx.textAlign = 'center'; }
+    this.button(ctx, W / 2 - 130, Math.min(H - 52, floorY + 138), 260, 44, `${j(CLASSES[this.titleSel].hero, '으로')} 들어가기 (Enter)`, () => this.start(this.titleSel), { primary: true });
+    ctx.textAlign = 'left';
+  }
   drawTitle(ctx, dt) {
+    if (DOT_ON) return this.drawTitleLd(ctx, dt);
     const W = this.W, H = this.H; this._tt = (this._tt || 0) + dt;
     const gr = ctx.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#120c18'); gr.addColorStop(1, '#2a1a14'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
     for (let i = 0; i < 60; i++) { const x = (i * 197 + this._tt * 12 * (1 + (i % 3))) % W, y = H - ((i * 131 + this._tt * 30 * (1 + (i % 4))) % H); ctx.fillStyle = `rgba(255,${160 + (i % 5) * 15},80,${0.15 + (i % 4) * 0.08})`; ctx.fillRect(x, y, 3, 3); }
