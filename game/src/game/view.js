@@ -6,12 +6,13 @@ import { TileArt } from './art/tiles.js';
 import { PropArt, IconArt } from './art/props.js';
 import { creatureFrames } from './art/creatures.js';
 import { illustImg, drawIllust, ILLUST_ON } from './art/illust.js';
+import { dotHero, drawDotHero, dotMon, drawDotMon, DOT_ON } from './art/dot.js';
 import { sdFrame, clipInfo, SD_MONSTERS } from './art/sd.js';
 import { sizeOf } from './art/creatures.js';
 import { Ground } from './art/ground.js';
 // SD 캐릭터는 칸보다 조금 크게 그린다 (픽셀이 더 많이 보이게)
 const SD_SCALE = 1.25;
-const GROUND_ON = !ILLUST_ON && (typeof location === 'undefined' || new URLSearchParams(location.search).get('ground') !== '0');
+const GROUND_ON = !ILLUST_ON && !DOT_ON && (typeof location === 'undefined' || new URLSearchParams(location.search).get('ground') !== '0');
 import { CARDS } from './data/cards.js';
 import { palette } from './art/palettes.js';
 import { hash2 } from '../engine/rng.js';
@@ -158,7 +159,7 @@ export class WorldView {
       switch (t) {
         case T.FLOOR: case T.PILLAR: ctx.drawImage(TileArt.floor(pal, x, y), px, py, S + 0.75, S + 0.75); if (L.deco[I(x, y)]) ctx.drawImage(PropArt.deco(pal, L.deco[I(x, y)]), px, py); break;
         case T.WATER: { let m = 0; if (g.tile(x, y - 1) !== T.WATER) m |= 1; if (g.tile(x + 1, y) !== T.WATER) m |= 2; if (g.tile(x, y + 1) !== T.WATER) m |= 4; if (g.tile(x - 1, y) !== T.WATER) m |= 8; ctx.drawImage(TileArt.water(pal, wf, m), px, py); break; }
-        case T.GRASS: ctx.drawImage((GROUND_ON || ILLUST_ON) ? TileArt.floor(pal, x, y) : TileArt.grass(pal, x, y, !!g.trampled[I(x, y)]), px, py, S + 0.75, S + 0.75); break;
+        case T.GRASS: ctx.drawImage((GROUND_ON || ILLUST_ON || DOT_ON) ? TileArt.floor(pal, x, y) : TileArt.grass(pal, x, y, !!g.trampled[I(x, y)]), px, py, S + 0.75, S + 0.75); break;
         case T.CARPET: ctx.drawImage(TileArt.carpet(pal, x, y), px, py); break;
         case T.ENTRANCE: ctx.drawImage(TileArt.stairs(pal, false), px, py, S, S); break;
         case T.EXIT: ctx.drawImage(TileArt.stairs(pal, true), px, py, S, S); break;
@@ -238,6 +239,16 @@ export class WorldView {
     if (e.kind === 'enemy' && e.ai.hidden && e.ai.state !== 'hunt') return;
     if (e.kind === 'player') return this.drawHero(ctx, e, v);
     if (SD_MONSTERS.has(e.type) && e.ai?.state !== 'bones') return this.drawMon(ctx, e, v);
+    const dm = dotMon(e.type);
+    if (dm) { const size = creatureFrames(e.type).size; const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1; const H0 = v.hurtBig ? 0.45 : 0.3;
+      let name = 'idle', u = 0, t = this.time + v.phase;
+      if (v.dead > 0) { name = 'death'; u = Math.min(1, v.dead * 2.2); }
+      else if (v.hurt > 0) { name = v.hurtBig ? 'hurt_heavy' : v.hurtLight ? 'hurt_light' : 'hurt_mid'; u = (H0 - v.hurt) / H0; }
+      else if (v.lunge && v.lunge.t > 0) { name = 'atk1'; u = v.lunge.t / v.lunge.dur; }
+      else if (v.q.length || (v.hop && v.hop > 0)) { name = 'walk'; t = v.walkT * 1.35; }
+      const fly = e.def?.flying ? (Math.floor(this.time * 3 + v.phase) % 2) * 2 - 8 : 0; const bx0 = v.x + S / 2, by0 = v.y + S - 2;
+      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(bx0, by0 - 3, size * 0.22, size * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+      drawDotMon(ctx, dm, bx0, by0 + fly, { name, u, t, dir: name.startsWith('hurt') ? -(v.hurtDir || fx) : fx, flip: fx < 0 }); return; }
     const ill = illustImg(e.type);
     if (ill) { const size = creatureFrames(e.type).size; const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1; const H0 = v.hurtBig ? 0.45 : 0.3;
       let name = 'idle', u = 0, t = this.time + v.phase;
@@ -298,6 +309,12 @@ export class WorldView {
     else if (e.ai?.windup || e.ai?.state === 'hunt') { name = 'ready'; }
     if (!(v.lunge && v.lunge.t > 0)) v.atkAltNext = true; else if (v.atkAltNext) { v.atkAlt = !v.atkAlt; v.atkAltNext = false; }
     if (e.ai?.windup) ox += Math.sin(this.time * 60) * 1.2;
+    const dm = dotMon(e.type);
+    if (dm) { const H0 = v.hurtBig ? 0.45 : 0.3; const u = name === 'death' ? Math.min(1, v.dead * 2.2) : name.startsWith('hurt') ? (H0 - v.hurt) / H0 : (v.lunge && v.lunge.t > 0) ? v.lunge.t / v.lunge.dur : 0;
+      const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1; const bx0 = v.x + S / 2, by0 = v.y + S - 2;
+      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(bx0, by0 - 3, size * 0.24, size * 0.065, 0, 0, Math.PI * 2); ctx.fill();
+      if (e.rare || e.boss) { ctx.save(); ctx.globalAlpha = 0.5 + Math.sin(this.time * 5) * 0.2; ctx.fillStyle = e.boss ? '#ff4a4a' : '#ffd24a'; ctx.fillRect(Math.round(bx0) - 2, v.y - 6, 4, 4); ctx.restore(); }
+      drawDotMon(ctx, dm, bx0, by0, { name, u, t: this.time + v.phase, dir: name.startsWith('hurt') ? (v.hurtDir || fx) * -1 : fx, flip: fx < 0 }); return; }
     const ill = illustImg(e.type);
     if (ill) { const H0 = v.hurtBig ? 0.45 : 0.3; const u = name === 'death' ? Math.min(1, v.dead * 2.2) : name.startsWith('hurt') ? (H0 - v.hurt) / H0 : (v.lunge && v.lunge.t > 0) ? v.lunge.t / v.lunge.dur : 0;
       const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1; const bx0 = v.x + S / 2, by0 = v.y + S - 2;
@@ -324,6 +341,11 @@ export class WorldView {
       // 가만히 오래 있으면 두리번거리거나 기지개
       if (!fight && !tired && v.idle > 6) { this.pose(e, (Math.floor(v.idle) % 2) ? 'idle_look' : 'idle_stretch'); v.idle = -4; }
     }
+    const dh = dotHero(cls);
+    if (dh) { const bx0 = v.x + S / 2, by0 = v.y + S - 2; const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1;
+      const u = v.clip && v.clip.name === name ? v.clip.t / (v.clip.dur || 1) : 0;
+      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(bx0, by0 - 3, size * 0.2, size * 0.055, 0, 0, Math.PI * 2); ctx.fill();
+      drawDotHero(ctx, dh, bx0, by0, { name, u, t, dir: name.startsWith('hurt') ? -fx : fx, flip: fx < 0 }); return; }
     const ill = illustImg(cls);
     if (ill) { const bx0 = v.x + S / 2, by0 = v.y + S - 2; const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1;
       const u = v.clip && v.clip.name === name ? v.clip.t / (v.clip.dur || 1) : 0;
@@ -361,17 +383,17 @@ export class WorldView {
     if (this.light.width !== lw || this.light.height !== lh) { this.light.width = lw; this.light.height = lh; }
     const img = this.lctx.createImageData(lw, lh); const d = img.data;
     const srcs = [];
-    const pv = this.V(g.player); srcs.push([pv.x / S, pv.y / S, 5.5, [255, 236, 200], 0.9]);
+    const pv = this.V(g.player); srcs.push(DOT_ON ? [pv.x / S, pv.y / S, 4.5, [255, 214, 160], 0.85] : [pv.x / S, pv.y / S, 5.5, [255, 236, 200], 0.9]);
     const fl = (k) => 0.85 + Math.sin(this.time * 9 + k * 3.1) * 0.07 + Math.sin(this.time * 23 + k) * 0.05;
-    g.torches.forEach(([tx, ty], k) => srcs.push([tx, ty + 0.6, 5, P.light, 1.0 * fl(k)]));
+    g.torches.forEach(([tx, ty], k) => srcs.push([tx, ty + 0.6, DOT_ON ? 6.5 : 5, P.light, (DOT_ON ? 1.25 : 1.0) * fl(k)]));
     for (const e of g.enemies) if (e.alive && g.isVisible(e.x, e.y) && (e.rare || e.boss || ['shadow_witch', 'wraith', 'ash_wraith', 'necromancer', 'witch_queen', 'demon_lord'].includes(e.type))) srcs.push([e.x, e.y, 3, e.boss ? [255, 90, 80] : [255, 200, 120], 0.6]);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const i = y * L.W + x, o = ((y - y0) * lw + (x - x0)) * 4;
       if (!g.seen[i]) { d[o + 3] = 255; continue; }
       let r, gg, b;
       if (g.visible[i]) {
-        r = gg = b = P.ambient + 0.12;
-        for (const [sx, sy, rad, col, inten] of srcs) { const dd = Math.hypot(x - sx, y - sy); if (dd > rad) continue; const k = (1 - dd / rad) * inten; r += k * col[0] / 255; gg += k * col[1] / 255; b += k * col[2] / 255; }
+        if (DOT_ON) { const a = P.ambient * 0.62; r = a * 0.78; gg = a * 0.86; b = a * 1.12; } else r = gg = b = P.ambient + 0.12;
+        for (const [sx, sy, rad, col, inten] of srcs) { const dd = Math.hypot(x - sx, y - sy); if (dd > rad) continue; let k = (1 - dd / rad) * inten; if (DOT_ON) k = Math.round(k * 6) / 6; r += k * col[0] / 255; gg += k * col[1] / 255; b += k * col[2] / 255; }
         r = Math.min(1.25, r); gg = Math.min(1.2, gg); b = Math.min(1.2, b);
       } else { r = 0.22; gg = 0.23; b = 0.32; }
       d[o] = Math.min(255, r * 205); d[o + 1] = Math.min(255, gg * 205); d[o + 2] = Math.min(255, b * 205); d[o + 3] = 255;

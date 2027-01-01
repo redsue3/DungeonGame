@@ -7,6 +7,10 @@
 <style>
   html, body { margin: 0; height: 100%; background: #050407; overflow: hidden; }
   canvas { display: block; image-rendering: pixelated; cursor: crosshair; }
+  /* 도트 한글 글꼴 갈무리 (SIL OFL 1.1, assets/fonts/Galmuri-OFL.txt) */
+  @font-face { font-family: "Galmuri11"; src: url("assets/fonts/Galmuri11.woff2") format("woff2"); font-weight: 400; }
+  @font-face { font-family: "Galmuri11"; src: url("assets/fonts/Galmuri11-Bold.woff2") format("woff2"); font-weight: 700; }
+  @font-face { font-family: "Galmuri9"; src: url("assets/fonts/Galmuri9.woff2") format("woff2"); }
   #err { position: fixed; left: 8px; bottom: 8px; color: #ff8080; font: 13px monospace; white-space: pre-wrap; }
 </style>
 </head>
