@@ -8,7 +8,7 @@ import { creatureFrames } from './art/creatures.js';
 import { sdLegacy } from './art/sd.js';
 const heroArt = (k) => (CLASSES[k] ? sdLegacy(k) : creatureFrames(k));
 import { illustImg } from './art/illust.js';
-import { drawMotion } from './art/motion.js';
+import { drawMotion, motionData } from './art/motion.js';
 import { drawCardScene, dotHero, cardFrame, CARD_INK, CARD_INK_SOFT, DOT_ON, drawPanel, drawLdHero } from './art/dot.js';
 // 초상화: 일러스트가 있으면 그 그림을 칸에 맞춰(발 기준) 그리고, 없으면 예전 그림
 function drawArt(ctx, k, fr, x, y, w, h) {
@@ -483,7 +483,8 @@ export class App {
       ctx.save(); if (locked) { ctx.globalAlpha = 0.18; ctx.filter = 'grayscale(1) brightness(0.4)'; }
       const lift = sel ? Math.min(1, ((this._selT?.[k] ?? 0))) : 0; if (sel) { this._selT = this._selT || {}; this._selT[k] = Math.min(1, (this._selT[k] || 0) + dt * 4); } else if (this._selT) this._selT[k] = 0;
       // 모션은 에디터(editor/motion.html)가 저장한 assets/anim/motions.json 에서 온다
-      if (!drawMotion(ctx, k, sel ? 'select' : 'idle', t + i * 0.9, cx, floorY, 128 * sc) && !drawLdHero(ctx, k, t, sel, k === 'mage' ? 0 : lift, cx, floorY, sc)) drawArt(ctx, k, 'idle0', cx - 80, floorY - 170, 160, 160);
+      const md = motionData(); // 모션 파일이나 그림을 읽는 중이면 아무것도 그리지 않음 (도트로 잠깐 바뀌어 보이지 않게)
+      if (!md) {} else if (md.chars?.[k]) drawMotion(ctx, k, sel ? 'select' : 'idle', t + i * 0.9, cx, floorY, 128 * sc); else if (!drawLdHero(ctx, k, t, sel, k === 'mage' ? 0 : lift, cx, floorY, sc)) drawArt(ctx, k, 'idle0', cx - 80, floorY - 170, 160, 160);
       ctx.restore();
       drawPanel(ctx, x, floorY + 10, cw, 118, sel ? 'gold' : hov ? 'hot' : 'panel'); ctx.fillStyle = 'rgba(14,10,8,0.82)'; ctx.fillRect(x + 8, floorY + 18, cw - 16, 102);
       if (locked) { ctx.font = `bold 18px ${FONT}`; ctx.fillStyle = '#8a7a68'; ctx.fillText(`잠김 · ${C.name}`, cx, floorY + 40); ctx.font = `12px ${FONT}`; wrap(ctx, C.unlock?.text || '', cw - 24).slice(0, 3).forEach((l, jj) => ctx.fillText(l, cx, floorY + 64 + jj * 16)); this.buttons.push({ x, y: floorY - 132 * sc, w: cw, h: 132 * sc + 120, fn: () => {} }); return; }
