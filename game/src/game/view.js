@@ -6,12 +6,13 @@ import { TileArt } from './art/tiles.js';
 import { PropArt, IconArt } from './art/props.js';
 import { creatureFrames } from './art/creatures.js';
 import { illustImg, drawIllust, ILLUST_ON } from './art/illust.js';
+import { dotHero, drawDotHero, DOT_ON } from './art/dot.js';
 import { sdFrame, clipInfo, SD_MONSTERS } from './art/sd.js';
 import { sizeOf } from './art/creatures.js';
 import { Ground } from './art/ground.js';
 // SD 캐릭터는 칸보다 조금 크게 그린다 (픽셀이 더 많이 보이게)
 const SD_SCALE = 1.25;
-const GROUND_ON = !ILLUST_ON && (typeof location === 'undefined' || new URLSearchParams(location.search).get('ground') !== '0');
+const GROUND_ON = !ILLUST_ON && !DOT_ON && (typeof location === 'undefined' || new URLSearchParams(location.search).get('ground') !== '0');
 import { CARDS } from './data/cards.js';
 import { palette } from './art/palettes.js';
 import { hash2 } from '../engine/rng.js';
@@ -158,7 +159,7 @@ export class WorldView {
       switch (t) {
         case T.FLOOR: case T.PILLAR: ctx.drawImage(TileArt.floor(pal, x, y), px, py, S + 0.75, S + 0.75); if (L.deco[I(x, y)]) ctx.drawImage(PropArt.deco(pal, L.deco[I(x, y)]), px, py); break;
         case T.WATER: { let m = 0; if (g.tile(x, y - 1) !== T.WATER) m |= 1; if (g.tile(x + 1, y) !== T.WATER) m |= 2; if (g.tile(x, y + 1) !== T.WATER) m |= 4; if (g.tile(x - 1, y) !== T.WATER) m |= 8; ctx.drawImage(TileArt.water(pal, wf, m), px, py); break; }
-        case T.GRASS: ctx.drawImage((GROUND_ON || ILLUST_ON) ? TileArt.floor(pal, x, y) : TileArt.grass(pal, x, y, !!g.trampled[I(x, y)]), px, py, S + 0.75, S + 0.75); break;
+        case T.GRASS: ctx.drawImage((GROUND_ON || ILLUST_ON || DOT_ON) ? TileArt.floor(pal, x, y) : TileArt.grass(pal, x, y, !!g.trampled[I(x, y)]), px, py, S + 0.75, S + 0.75); break;
         case T.CARPET: ctx.drawImage(TileArt.carpet(pal, x, y), px, py); break;
         case T.ENTRANCE: ctx.drawImage(TileArt.stairs(pal, false), px, py, S, S); break;
         case T.EXIT: ctx.drawImage(TileArt.stairs(pal, true), px, py, S, S); break;
@@ -324,6 +325,11 @@ export class WorldView {
       // 가만히 오래 있으면 두리번거리거나 기지개
       if (!fight && !tired && v.idle > 6) { this.pose(e, (Math.floor(v.idle) % 2) ? 'idle_look' : 'idle_stretch'); v.idle = -4; }
     }
+    const dh = dotHero(cls);
+    if (dh) { const bx0 = v.x + S / 2, by0 = v.y + S - 2; const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1;
+      const u = v.clip && v.clip.name === name ? v.clip.t / (v.clip.dur || 1) : 0;
+      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(bx0, by0 - 3, size * 0.2, size * 0.055, 0, 0, Math.PI * 2); ctx.fill();
+      drawDotHero(ctx, dh, bx0, by0, { name, u, t, dir: name.startsWith('hurt') ? -fx : fx, flip: fx < 0 }); return; }
     const ill = illustImg(cls);
     if (ill) { const bx0 = v.x + S / 2, by0 = v.y + S - 2; const fx = (v.facing || e.facing || 1) < 0 ? -1 : 1;
       const u = v.clip && v.clip.name === name ? v.clip.t / (v.clip.dur || 1) : 0;

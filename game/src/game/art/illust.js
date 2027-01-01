@@ -1,7 +1,8 @@
 // 일러스트 그래픽 실험판 (?art=illust): 그림 생성 도구로 만든 캐릭터 그림 한 장을 쓰고,
 // 동작은 그 한 장을 기울이고 늘이고 움직여서 만든다. 그래서 동작마다 얼굴·옷이 달라지지 않는다.
 // 기본은 일러스트. 주소에 ?art=pixel 을 붙이면 예전 픽셀 그래픽으로 돌아간다.
-export const ILLUST_ON = typeof location !== 'undefined' && new URLSearchParams(location.search).get('art') !== 'pixel';
+// 일러스트는 ?art=illust 일 때만 (기본은 새 도트, ?art=pixel 은 예전 픽셀)
+export const ILLUST_ON = typeof location !== 'undefined' && new URLSearchParams(location.search).get('art') === 'illust';
 
 // 그림 파일이 있는 캐릭터·적 (assets/illust/<id>.png)
 const HAVE = new Set(['warrior', 'rogue', 'mage', 'paladin', 'rat', 'slime', 'golden_slime', 'giant_slime', 'bat_swarm', 'swamp_viper', 'thief',
