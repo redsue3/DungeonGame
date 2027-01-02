@@ -156,7 +156,7 @@ export class App {
   frame(t) {
     const dt = Math.max(0, Math.min(0.05, (t - this.last) / 1000)); this.last = Math.max(this.last, t);
     const ctx = this.ctx; ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); ctx.imageSmoothingEnabled = false; this.buttons = [];
-    if (this.mode === 'title') this.drawTitle(ctx, dt);
+    if (this.mode === 'title') { this.drawTitle(ctx, dt); this.button(ctx, this.W - 210, 16, 190, 38, '곳간 원정 (시험판)', () => { location.href = 'idle.html'; }); }
     else {
       const g = this.game;
       if (this.mode === 'play' && !g.pendingReward) {
